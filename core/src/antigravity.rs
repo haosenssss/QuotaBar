@@ -44,6 +44,9 @@ fn command(
         environment,
         timeout,
         allows_browser,
+        is_isolated: false,
+        files: Vec::new(),
+        stdin: None,
     }
 }
 
@@ -70,6 +73,8 @@ pub fn reading(account: Option<String>, windows: Vec<Window>, now: i64) -> Readi
         is_current: true,
         is_managed: false,
         last_error: None,
+        balance: None,
+        region: None,
         windows,
     }
 }

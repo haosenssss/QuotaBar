@@ -1,0 +1,22 @@
+{
+ "entries": [
+  {
+   "brand": "kimi",
+   "display_name": "Kimi",
+   "error": "HTTP 401: authentication rejected — credentials may be missing, expired, or invalid",
+   "fetched_at": null,
+   "icon": "kmi",
+   "id": "kimi",
+   "metrics": [],
+   "name": "kimi",
+   "plan": null,
+   "reset_credits": null,
+   "sections": [],
+   "short_name": "kmi",
+   "stale": false,
+   "status": "error"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}

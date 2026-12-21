@@ -7,6 +7,45 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub enum Source {
     Claude,
     Gemini,
+    Kimi,
+    OpenCodeGo,
+    Glm,
+    MiniMax,
+    DeepSeek,
+    OpenRouter,
+}
+
+impl Source {
+    pub fn from_cli(name: &str) -> Option<Self> {
+        match name {
+            "claude" => Some(Self::Claude),
+            "gemini" => Some(Self::Gemini),
+            "kimi" => Some(Self::Kimi),
+            "openCodeGo" => Some(Self::OpenCodeGo),
+            "glm" => Some(Self::Glm),
+            "miniMax" => Some(Self::MiniMax),
+            "deepSeek" => Some(Self::DeepSeek),
+            "openRouter" => Some(Self::OpenRouter),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Gemini => "gemini",
+            Self::Kimi => "kimi",
+            Self::OpenCodeGo => "openCodeGo",
+            Self::Glm => "glm",
+            Self::MiniMax => "miniMax",
+            Self::DeepSeek => "deepSeek",
+            Self::OpenRouter => "openRouter",
+        }
+    }
+
+    pub fn is_key_source(self) -> bool {
+        !matches!(self, Self::Claude | Self::Gemini)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -51,6 +90,10 @@ pub struct Reading {
     /// Why the last query of this account failed, while others may have worked.
     #[serde(default)]
     pub last_error: Option<Failure>,
+    #[serde(default)]
+    pub balance: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
     pub windows: Vec<Window>,
 }
 

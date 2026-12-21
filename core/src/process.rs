@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::model::Failure;
+use crate::store;
 
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 const TERM_GRACE: Duration = Duration::from_secs(2);
@@ -51,13 +53,33 @@ pub fn is_cancelled() -> bool {
     CANCELLED.load(Ordering::Relaxed)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Command {
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub environment: Vec<(String, String)>,
     pub timeout: Duration,
     pub allows_browser: bool,
+    pub is_isolated: bool,
+    pub files: Vec<(String, String)>,
+    pub stdin: Option<String>,
+}
+
+impl fmt::Debug for Command {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let env_keys: Vec<&str> = self.environment.iter().map(|(k, _)| k.as_str()).collect();
+        let file_names: Vec<&str> = self.files.iter().map(|(name, _)| name.as_str()).collect();
+        f.debug_struct("Command")
+            .field("program", &self.program)
+            .field("arguments", &self.arguments)
+            .field("environment_keys", &env_keys)
+            .field("timeout", &self.timeout)
+            .field("allows_browser", &self.allows_browser)
+            .field("is_isolated", &self.is_isolated)
+            .field("files", &file_names)
+            .field("has_stdin", &self.stdin.is_some())
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,21 +91,30 @@ pub struct Output {
 struct SandboxDir(PathBuf);
 
 impl SandboxDir {
-    fn new(allows_browser: bool) -> io::Result<Self> {
+    fn new(command: &Command) -> io::Result<Self> {
         let id = SANDBOX_COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = env::temp_dir().join(format!("quotabar-run-{}-{}", std::process::id(), id));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir(&dir)?;
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
-        let opener = if allows_browser {
-            browser_script()
-        } else {
-            // A signed-out CLI must not pop open a browser window by itself.
-            "#!/bin/sh\nexit 1\n".to_string()
-        };
-        write_script(&dir.join("open"), &opener)?;
-        write_script(&dir.join("xdg-open"), &opener)?;
-        Ok(Self(dir))
+        let sandbox = Self(dir);
+        if !command.is_isolated {
+            let opener = if command.allows_browser {
+                browser_script()
+            } else {
+                // A signed-out CLI must not pop open a browser window by itself.
+                "#!/bin/sh\nexit 1\n".to_string()
+            };
+            write_script(&sandbox.0.join("open"), &opener)?;
+            write_script(&sandbox.0.join("xdg-open"), &opener)?;
+        }
+        for (name, content) in &command.files {
+            if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid file"));
+            }
+            store::write_private(&sandbox.0.join(name), content.as_bytes())?;
+        }
+        Ok(sandbox)
     }
 
     fn path(&self) -> &Path {
@@ -119,32 +150,39 @@ fn shell_quote(text: &str) -> String {
 }
 
 pub fn run(command: &Command) -> Result<Output, Failure> {
-    let sandbox = SandboxDir::new(command.allows_browser).map_err(|_| Failure::Failed)?;
-    let mut child = spawn_child(command, sandbox.path())?;
-    let stdout = child.stdout.take().ok_or(Failure::Failed)?;
-    let stderr = child.stderr.take().ok_or(Failure::Failed)?;
+    let (status, output) = run_raw(command)?;
+    if status.success() {
+        return Ok(output);
+    }
+    if is_signed_out(&output.stdout) || is_signed_out(&output.stderr) {
+        Err(Failure::SignedOut)
+    } else {
+        Err(Failure::Failed)
+    }
+}
 
-    let stdout = Drain::start(stdout);
-    let stderr = Drain::start(stderr);
+pub(crate) fn run_raw(command: &Command) -> Result<(ExitStatus, Output), Failure> {
+    let sandbox = SandboxDir::new(command).map_err(|_| Failure::Failed)?;
+    let mut child = spawn_child(command, sandbox.path())?;
+    if let Some(data) = command.stdin.clone()
+        && let Some(mut pipe) = child.stdin.take()
+    {
+        thread::spawn(move || {
+            let _ = pipe.write_all(data.as_bytes());
+        });
+    }
+    let stdout = Drain::start(child.stdout.take().ok_or(Failure::Failed)?);
+    let stderr = Drain::start(child.stderr.take().ok_or(Failure::Failed)?);
 
     let status = wait_with_timeout(&mut child, command.timeout)?;
     let drained_by = Instant::now() + DRAIN_GRACE;
     // Anything it left running would keep the pipes open and never be cleaned up.
     signal_group(&child, libc::SIGKILL);
-    let stdout_text = stdout.finish(drained_by);
-    let stderr_text = stderr.finish(drained_by);
-
-    if status.success() {
-        return Ok(Output {
-            stdout: stdout_text,
-            stderr: stderr_text,
-        });
-    }
-    if is_signed_out(&stdout_text) || is_signed_out(&stderr_text) {
-        Err(Failure::SignedOut)
-    } else {
-        Err(Failure::Failed)
-    }
+    let output = Output {
+        stdout: stdout.finish(drained_by),
+        stderr: stderr.finish(drained_by),
+    };
+    Ok((status, output))
 }
 
 pub fn is_signed_out(text: &str) -> bool {
@@ -160,6 +198,18 @@ fn is_blocked_env(key: &str) -> bool {
 }
 
 fn build_env(command: &Command, sandbox: &Path) -> BTreeMap<String, OsString> {
+    if command.is_isolated {
+        let mut vars = BTreeMap::new();
+        vars.insert("HOME".to_string(), sandbox.as_os_str().to_os_string());
+        vars.insert("PATH".to_string(), OsString::from("/usr/bin:/bin"));
+        if let Some(tmpdir) = env::var_os("TMPDIR") {
+            vars.insert("TMPDIR".to_string(), tmpdir);
+        }
+        for (k, v) in &command.environment {
+            vars.insert(k.clone(), OsString::from(v));
+        }
+        return vars;
+    }
     let mut vars: BTreeMap<String, OsString> = env::vars_os()
         .filter_map(|(k, v)| {
             let key = k.into_string().ok()?;
@@ -189,7 +239,11 @@ fn spawn_child(command: &Command, sandbox: &Path) -> Result<Child, Failure> {
         .current_dir(sandbox)
         .env_clear()
         .envs(build_env(command, sandbox))
-        .stdin(Stdio::null())
+        .stdin(if command.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -314,6 +368,9 @@ mod tests {
             environment: vec![],
             timeout,
             allows_browser: false,
+            is_isolated: false,
+            files: vec![],
+            stdin: None,
         }
     }
 
@@ -391,6 +448,9 @@ mod tests {
             ],
             timeout: Duration::from_secs(30),
             allows_browser: false,
+            is_isolated: false,
+            files: vec![],
+            stdin: None,
         };
         let out = run(&cmd).expect("run inspect");
         let lines: std::collections::HashMap<&str, &str> = out

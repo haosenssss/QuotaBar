@@ -1,0 +1,152 @@
+{
+ "entries": [
+  {
+   "brand": "minimax",
+   "display_name": "MiniMax",
+   "error": null,
+   "fetched_at": "2026-12-21T10:52:06.446603311Z",
+   "icon": "mmx",
+   "id": "minimax",
+   "metrics": [
+    {
+     "detail": "Resets in 2h 29m · 50% elapsed · 29pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Text",
+     "percent": 21,
+     "projected_percent": 41,
+     "reset_at": "2026-12-21T13:22:06.246440Z",
+     "severity": "low",
+     "value": "21%",
+     "window_secs": 18000
+    },
+    {
+     "detail": "Resets in 11h 06m · 53% elapsed · 48pts under",
+     "elapsed_percent": 53,
+     "headline": "percent",
+     "label": "Video",
+     "percent": 5,
+     "projected_percent": 9,
+     "reset_at": "2026-12-21T21:58:46.246469Z",
+     "severity": "low",
+     "value": "5%",
+     "window_secs": 86400
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 2pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Text",
+     "percent": 48,
+     "projected_percent": 95,
+     "reset_at": "2026-12-24T22:12:06.246467Z",
+     "severity": "low",
+     "value": "48%",
+     "window_secs": 604800
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 44pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Video",
+     "percent": 6,
+     "projected_percent": 11,
+     "reset_at": "2026-12-24T22:12:06.246470Z",
+     "severity": "low",
+     "value": "6%",
+     "window_secs": 604800
+    }
+   ],
+   "name": "minimax",
+   "plan": "Token Plan",
+   "reset_credits": null,
+   "sections": [
+    {
+     "type": "spacer"
+    },
+    {
+     "label": "Session",
+     "type": "text",
+     "value": ""
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 2h 29m · 50% elapsed · 29pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Text",
+     "percent": 21,
+     "projected_percent": 41,
+     "reset_at": "2026-12-21T13:22:06.246440Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "21%",
+     "window_secs": 18000
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 11h 06m · 53% elapsed · 48pts under",
+     "elapsed_percent": 53,
+     "headline": "percent",
+     "label": "Video",
+     "percent": 5,
+     "projected_percent": 9,
+     "reset_at": "2026-12-21T21:58:46.246469Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "5%",
+     "window_secs": 86400
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "label": "Weekly",
+     "type": "text",
+     "value": ""
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 2pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Text",
+     "percent": 48,
+     "projected_percent": 95,
+     "reset_at": "2026-12-24T22:12:06.246467Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "48%",
+     "window_secs": 604800
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 44pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Video",
+     "percent": 6,
+     "projected_percent": 11,
+     "reset_at": "2026-12-24T22:12:06.246470Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "6%",
+     "window_secs": 604800
+    }
+   ],
+   "short_name": "mmx",
+   "stale": false,
+   "status": "ready"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}

@@ -183,6 +183,8 @@ mod tests {
             is_current,
             is_managed: false,
             last_error: None,
+            balance: None,
+            region: None,
             windows: vec![Window {
                 group: None,
                 kind: Kind::FiveHour,

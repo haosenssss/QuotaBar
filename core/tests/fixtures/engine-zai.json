@@ -1,0 +1,108 @@
+{
+ "entries": [
+  {
+   "brand": "zai",
+   "display_name": "Z.AI",
+   "error": null,
+   "fetched_at": "2026-12-21T10:52:06.346800485Z",
+   "icon": "zai",
+   "id": "zai",
+   "metrics": [
+    {
+     "detail": "Resets in 2h 29m · 50% elapsed · 8pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Session (5h)",
+     "percent": 42,
+     "projected_percent": 83,
+     "reset_at": "2026-12-21T13:22:04.980Z",
+     "severity": "low",
+     "value": "42%",
+     "window_secs": 18000
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 33pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Weekly",
+     "percent": 17,
+     "projected_percent": 33,
+     "reset_at": "2026-12-24T22:12:04.980Z",
+     "severity": "low",
+     "value": "17%",
+     "window_secs": 604800
+    },
+    {
+     "detail": "Resets in 10d 9h · 65% elapsed · 62pts under",
+     "elapsed_percent": 65,
+     "headline": "percent",
+     "label": "MCP tools (monthly)",
+     "percent": 3,
+     "projected_percent": 4,
+     "reset_at": "2026-12-31T20:52:04.980Z",
+     "severity": "low",
+     "value": "3%",
+     "window_secs": 2592000
+    }
+   ],
+   "name": "zai",
+   "plan": "GLM Coding Pro",
+   "reset_credits": null,
+   "sections": [
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 2h 29m · 50% elapsed · 8pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Session (5h)",
+     "percent": 42,
+     "projected_percent": 83,
+     "reset_at": "2026-12-21T13:22:04.980Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "42%",
+     "window_secs": 18000
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 33pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Weekly",
+     "percent": 17,
+     "projected_percent": 33,
+     "reset_at": "2026-12-24T22:12:04.980Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "17%",
+     "window_secs": 604800
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 10d 9h · 65% elapsed · 62pts under",
+     "elapsed_percent": 65,
+     "headline": "percent",
+     "label": "MCP tools (monthly)",
+     "percent": 3,
+     "projected_percent": 4,
+     "reset_at": "2026-12-31T20:52:04.980Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "3%",
+     "window_secs": 2592000
+    }
+   ],
+   "short_name": "zai",
+   "stale": false,
+   "status": "ready"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}

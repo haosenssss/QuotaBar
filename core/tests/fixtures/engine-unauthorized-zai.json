@@ -1,0 +1,22 @@
+{
+ "entries": [
+  {
+   "brand": "zai",
+   "display_name": "Z.AI",
+   "error": "schema mismatch: zai: API reported failure (code 401, success false): token expired or incorrect",
+   "fetched_at": null,
+   "icon": "zai",
+   "id": "zai",
+   "metrics": [],
+   "name": "zai",
+   "plan": null,
+   "reset_credits": null,
+   "sections": [],
+   "short_name": "zai",
+   "stale": false,
+   "status": "error"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}

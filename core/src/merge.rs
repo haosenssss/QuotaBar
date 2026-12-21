@@ -16,12 +16,13 @@ pub fn merge(old: Option<&Reading>, new: &Reading) -> Reading {
         return old.clone();
     }
     let label = new.label.clone().or_else(|| old.label.clone());
+    let region = new.region.clone().or_else(|| old.region.clone());
     let windows: Vec<Window> = new
         .windows
         .iter()
         .map(|w| without_jitter(find_window(&old.windows, w), w))
         .collect();
-    let changed_at = compute_changed_at(old, &windows, new.read_at);
+    let changed_at = compute_changed_at(old, &windows, &new.balance, new.read_at);
     Reading {
         id: new.id.clone(),
         source: new.source,
@@ -31,6 +32,8 @@ pub fn merge(old: Option<&Reading>, new: &Reading) -> Reading {
         is_current: new.is_current,
         is_managed: new.is_managed,
         last_error: new.last_error,
+        balance: new.balance.clone(),
+        region,
         windows,
     }
 }
@@ -52,10 +55,16 @@ fn find_window<'a>(windows: &'a [Window], target: &Window) -> Option<&'a Window>
         .find(|w| w.group == target.group && w.kind == target.kind)
 }
 
-fn compute_changed_at(old: &Reading, merged: &[Window], new_read_at: i64) -> i64 {
-    let changed = merged
-        .iter()
-        .any(|w| window_changed(find_window(&old.windows, w), w));
+fn compute_changed_at(
+    old: &Reading,
+    merged: &[Window],
+    new_balance: &Option<String>,
+    new_read_at: i64,
+) -> i64 {
+    let changed = old.balance != *new_balance
+        || merged
+            .iter()
+            .any(|w| window_changed(find_window(&old.windows, w), w));
     if changed { new_read_at } else { old.changed_at }
 }
 
@@ -92,6 +101,8 @@ mod tests {
             is_current: true,
             is_managed: false,
             last_error: None,
+            balance: None,
+            region: None,
             windows,
         }
     }

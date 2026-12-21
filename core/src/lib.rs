@@ -1,6 +1,7 @@
 pub mod antigravity;
 pub mod claude;
 pub mod clock;
+pub mod keys;
 pub mod locate;
 pub mod merge;
 pub mod model;

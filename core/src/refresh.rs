@@ -26,6 +26,7 @@ pub fn refresh(store: &Store, source: Source) -> io::Result<Snapshot> {
             store.update(|snap| apply_claude_result(snap, result, now))
         }
         Source::Gemini => refresh_gemini(store),
+        _ => store.read(),
     }
 }
 
@@ -177,7 +178,7 @@ fn apply_gemini_results(
     with_source_status(snap, Source::Gemini, error, now)
 }
 
-fn with_account_error(
+pub(crate) fn with_account_error(
     snap: Snapshot,
     is_affected: impl Fn(&Reading) -> bool,
     error: Failure,
@@ -199,14 +200,14 @@ fn without_current_gemini(snap: Snapshot) -> Snapshot {
     })
 }
 
-fn map_accounts(snap: Snapshot, change: impl Fn(Reading) -> Reading) -> Snapshot {
+pub(crate) fn map_accounts(snap: Snapshot, change: impl Fn(Reading) -> Reading) -> Snapshot {
     Snapshot {
         accounts: snap.accounts.into_iter().map(change).collect(),
         ..snap
     }
 }
 
-fn with_source_status(
+pub(crate) fn with_source_status(
     snap: Snapshot,
     source: Source,
     error: Option<Failure>,

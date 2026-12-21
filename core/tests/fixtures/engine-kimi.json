@@ -1,0 +1,102 @@
+{
+ "entries": [
+  {
+   "brand": "kimi",
+   "display_name": "Kimi",
+   "error": null,
+   "fetched_at": "2026-12-21T10:52:06.246952909Z",
+   "icon": "kmi",
+   "id": "kimi",
+   "metrics": [
+    {
+     "detail": "Resets in 2h 29m · 50% elapsed · 22pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Rolling window (5h)",
+     "percent": 28,
+     "projected_percent": 55,
+     "reset_at": "2026-12-21T13:22:04.980128Z",
+     "severity": "low",
+     "value": "28%",
+     "window_secs": 18000
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 15pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Weekly quota",
+     "percent": 35,
+     "projected_percent": 69,
+     "reset_at": "2026-12-24T22:12:04.979944Z",
+     "severity": "low",
+     "value": "35%",
+     "window_secs": 604800
+    },
+    {
+     "detail": "Resets in 10d 9h",
+     "headline": "percent",
+     "label": "Monthly",
+     "percent": 12,
+     "reset_at": "2026-12-31T20:52:04.980125Z",
+     "severity": "low",
+     "value": "12%"
+    }
+   ],
+   "name": "kimi",
+   "plan": "Allegretto",
+   "reset_credits": null,
+   "sections": [
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 2h 29m · 50% elapsed · 22pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Rolling window (5h)",
+     "percent": 28,
+     "projected_percent": 55,
+     "reset_at": "2026-12-21T13:22:04.980128Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "28%",
+     "window_secs": 18000
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 3d 11h · 50% elapsed · 15pts under",
+     "elapsed_percent": 50,
+     "headline": "percent",
+     "label": "Weekly quota",
+     "percent": 35,
+     "projected_percent": 69,
+     "reset_at": "2026-12-24T22:12:04.979944Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "35%",
+     "window_secs": 604800
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "Resets in 10d 9h",
+     "headline": "percent",
+     "label": "Monthly",
+     "percent": 12,
+     "reset_at": "2026-12-31T20:52:04.980125Z",
+     "severity": "low",
+     "type": "metric",
+     "value": "12%"
+    }
+   ],
+   "short_name": "kmi",
+   "stale": false,
+   "status": "ready"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}

@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use serde::Serialize;
 
 use quotabar_core::claude;
+use quotabar_core::keys::{self, KeyError, KeyInput};
 use quotabar_core::model::{Snapshot, Source};
 use quotabar_core::profiles;
 use quotabar_core::refresh;
@@ -21,18 +22,27 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["snapshot"] => print_json(run_snapshot()),
-        ["refresh", "claude"] => print_json(run_refresh(Source::Claude)),
-        ["refresh", "gemini"] => print_json(run_refresh(Source::Gemini)),
+        ["refresh", name] => match Source::from_cli(name) {
+            Some(source) if source.is_key_source() => print_json(run_refresh_keys(source)),
+            Some(source) => print_json(run_refresh(source)),
+            None => usage_exit(),
+        },
         ["account", "add", "gemini"] => run_account_add_gemini(),
+        ["account", "add", name] => match Source::from_cli(name) {
+            Some(source) if source.is_key_source() => run_account_add_key(source),
+            _ => usage_exit(),
+        },
         ["account", "remove", id] => print_json(run_account_remove(id)),
         ["usage"] => print_json(usage::run(&home_dir(), &state_dir())),
-        _ => {
-            eprintln!(
-                "usage: quotabar-core snapshot | refresh claude|gemini | account add gemini | account remove <id> | usage"
-            );
-            ExitCode::from(2)
-        }
+        _ => usage_exit(),
     }
+}
+
+fn usage_exit() -> ExitCode {
+    eprintln!(
+        "usage: quotabar-core snapshot | refresh <source> | account add <source> | account remove <id> | usage"
+    );
+    ExitCode::from(2)
 }
 
 fn print_json<T: Serialize>(result: io::Result<T>) -> ExitCode {
@@ -78,6 +88,41 @@ fn run_snapshot() -> io::Result<Snapshot> {
 fn run_refresh(source: Source) -> io::Result<Snapshot> {
     let store = Store::open(state_dir())?;
     refresh::refresh(&store, source)
+}
+
+fn run_refresh_keys(source: Source) -> io::Result<Snapshot> {
+    let bytes = keys::read_stdin_limited(io::stdin())?;
+    let inputs: Vec<KeyInput> = serde_json::from_slice(&bytes)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid key input"))?;
+    let store = Store::open(state_dir())?;
+    keys::refresh(&store, source, inputs)
+}
+
+fn run_account_add_key(source: Source) -> ExitCode {
+    let store = match Store::open(state_dir()) {
+        Ok(store) => store,
+        Err(err) => {
+            eprintln!("quotabar-core: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    let input = match keys::read_stdin_limited(io::stdin())
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<KeyInput>(&bytes).ok())
+    {
+        Some(input) => input,
+        None => {
+            eprintln!("{}", KeyError::Failed.as_add_str());
+            return ExitCode::from(3);
+        }
+    };
+    match keys::add(&store, source, input) {
+        Ok(snap) => print_json(Ok(snap)),
+        Err(err) => {
+            eprintln!("{}", err.as_add_str());
+            ExitCode::from(3)
+        }
+    }
 }
 
 fn run_account_add_gemini() -> ExitCode {

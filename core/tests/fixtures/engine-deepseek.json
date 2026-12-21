@@ -1,0 +1,49 @@
+{
+ "entries": [
+  {
+   "brand": "deepseek",
+   "brand_color": "#4d6bfe",
+   "display_name": "DeepSeek",
+   "error": null,
+   "fetched_at": "2026-12-21T10:52:06.544131055Z",
+   "icon": "󰧑",
+   "id": "deepseek",
+   "metrics": [],
+   "name": "deepseek",
+   "plan": "DeepSeek",
+   "reset_credits": null,
+   "sections": [
+    {
+     "type": "spacer"
+    },
+    {
+     "label": "Balance",
+     "type": "text",
+     "value": "¥42.10"
+    },
+    {
+     "body": [
+      "granted ¥0.00 · topped-up ¥42.10"
+     ],
+     "label": "Breakdown",
+     "type": "block"
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "body": [
+      "available"
+     ],
+     "label": "API",
+     "type": "block"
+    }
+   ],
+   "short_name": "dsk",
+   "stale": false,
+   "status": "ready"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}

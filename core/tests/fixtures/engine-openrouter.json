@@ -1,0 +1,76 @@
+{
+ "entries": [
+  {
+   "brand": "openrouter",
+   "display_name": "OpenRouter",
+   "error": null,
+   "fetched_at": "2026-12-21T10:52:06.642124008Z",
+   "icon": "󱙺",
+   "id": "openrouter",
+   "metrics": [
+    {
+     "detail": "$12.34 of $50.00 used (25%)",
+     "headline": "percent",
+     "label": "Credit balance",
+     "percent": 25,
+     "reset_at": null,
+     "severity": "low",
+     "value": "$37.66"
+    }
+   ],
+   "name": "openrouter",
+   "plan": "sk-or-v1-abc...xyz",
+   "reset_credits": null,
+   "sections": [
+    {
+     "type": "spacer"
+    },
+    {
+     "detail": "$12.34 of $50.00 used (25%)",
+     "headline": "percent",
+     "label": "Credit balance",
+     "percent": 25,
+     "reset_at": null,
+     "severity": "low",
+     "type": "metric",
+     "value": "$37.66"
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "body": [
+      "today $0.50 · week $2.00 · month $9.00"
+     ],
+     "label": "Usage by period",
+     "type": "block"
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "body": [
+      "$11.00 of $20.00 remaining"
+     ],
+     "label": "Per-key limit",
+     "type": "block"
+    },
+    {
+     "type": "spacer"
+    },
+    {
+     "body": [
+      "paid tier"
+     ],
+     "label": "Tier",
+     "type": "block"
+    }
+   ],
+   "short_name": "opr",
+   "stale": false,
+   "status": "ready"
+  }
+ ],
+ "primary": null,
+ "schema_version": 1
+}
