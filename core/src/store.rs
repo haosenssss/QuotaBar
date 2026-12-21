@@ -1,13 +1,14 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::clock;
-use crate::merge::{self, Trust};
+use crate::merge;
 use crate::model::{Reading, Snapshot};
 
 const PRIVATE_DIR_MODE: u32 = 0o700;
+const PRIVATE_FILE_MODE: u32 = 0o600;
 
 pub struct Store {
     dir: PathBuf,
@@ -15,11 +16,7 @@ pub struct Store {
 
 impl Store {
     pub fn open(dir: PathBuf) -> io::Result<Store> {
-        fs::create_dir_all(&dir)?;
-        // Setting the same mode again would still wake the app, which watches this directory.
-        if fs::metadata(&dir)?.permissions().mode() & 0o777 != PRIVATE_DIR_MODE {
-            fs::set_permissions(&dir, fs::Permissions::from_mode(PRIVATE_DIR_MODE))?;
-        }
+        open_private_dir(&dir)?;
         Ok(Self { dir })
     }
 
@@ -50,16 +47,7 @@ impl Store {
     }
 
     fn lock(&self) -> io::Result<File> {
-        let path = self.dir.join("state.lock");
-        let file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(path)?;
-        file.lock()?;
-        Ok(file)
+        lock_file(&self.dir.join("state.lock"))
     }
 
     fn read_unlocked(&self) -> io::Result<Snapshot> {
@@ -84,27 +72,52 @@ impl Store {
 
     fn write_unlocked(&self, snapshot: &Snapshot) -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(snapshot).map_err(io::Error::other)?;
-        let tmp = self
-            .dir
-            .join(format!("state.tmp-{}.json", std::process::id()));
-        let mut file = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        // Enforce 0600 even if umask or an existing temp file had wider permissions.
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(tmp, self.dir.join("state.json"))
+        write_private(&self.dir.join("state.json"), &bytes)
     }
 }
 
-pub fn with_reading(snapshot: Snapshot, new: Reading, trust: Trust) -> Snapshot {
+pub(crate) fn open_private_dir(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    // Setting the same mode again would still wake the app, which watches this directory.
+    if fs::metadata(dir)?.permissions().mode() & 0o777 != PRIVATE_DIR_MODE {
+        fs::set_permissions(dir, fs::Permissions::from_mode(PRIVATE_DIR_MODE))?;
+    }
+    Ok(())
+}
+
+/// Waits until no other process holds the lock; dropping the file releases it.
+pub(crate) fn lock_file(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .mode(PRIVATE_FILE_MODE)
+        .open(path)?;
+    file.lock()?;
+    Ok(file)
+}
+
+/// Readers see either the old file or the complete new one.
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let mut file = OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .mode(PRIVATE_FILE_MODE)
+        .open(&tmp)?;
+    // Enforce the mode even if a leftover temporary file had wider permissions.
+    file.set_permissions(fs::Permissions::from_mode(PRIVATE_FILE_MODE))?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(tmp, path)
+}
+
+pub fn with_reading(snapshot: Snapshot, new: Reading) -> Snapshot {
     let existing = snapshot.accounts.iter().find(|a| a.id == new.id);
-    let merged = merge::merge(existing, &new, trust);
+    let merged = merge::merge(existing, &new);
 
     let mut replaced = false;
     let mut accounts: Vec<Reading> = snapshot
@@ -197,12 +210,34 @@ mod tests {
     }
 
     #[test]
+    fn simultaneous_updates_keep_every_account() {
+        let dir = temp_dir("simultaneous");
+        std::thread::scope(|scope| {
+            for n in 0..12 {
+                let dir = dir.clone();
+                scope.spawn(move || {
+                    let reading = sample_reading(&format!("gemini:{n}"), Source::Gemini, true);
+                    let store = Store::open(dir).expect("open");
+                    store.update(|s| with_reading(s, reading)).expect("update");
+                });
+            }
+        });
+        let snap = Store::open(dir.clone())
+            .expect("open")
+            .read()
+            .expect("read");
+        assert_eq!(snap.accounts.len(), 12);
+        assert_eq!(snap.accounts.iter().filter(|a| a.is_current).count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn store_file_is_private() {
         let dir = temp_dir("private");
         let store = Store::open(dir.clone()).expect("open store");
         let reading = sample_reading("claude:u1", Source::Claude, true);
         store
-            .update(|s| with_reading(s, reading, Trust::Official))
+            .update(|s| with_reading(s, reading))
             .expect("update store");
 
         let dir_mode = fs::metadata(&dir).expect("dir meta").permissions().mode() & 0o777;
@@ -244,21 +279,9 @@ mod tests {
     #[test]
     fn with_reading_updates_is_current_for_same_source_only() {
         let snap = Snapshot::empty();
-        let snap = with_reading(
-            snap,
-            sample_reading("claude:u1", Source::Claude, true),
-            Trust::Official,
-        );
-        let snap = with_reading(
-            snap,
-            sample_reading("gemini:g1", Source::Gemini, true),
-            Trust::Official,
-        );
-        let snap = with_reading(
-            snap,
-            sample_reading("claude:u2", Source::Claude, true),
-            Trust::Official,
-        );
+        let snap = with_reading(snap, sample_reading("claude:u1", Source::Claude, true));
+        let snap = with_reading(snap, sample_reading("gemini:g1", Source::Gemini, true));
+        let snap = with_reading(snap, sample_reading("claude:u2", Source::Claude, true));
 
         let c1 = snap.accounts.iter().find(|a| a.id == "claude:u1").unwrap();
         let c2 = snap.accounts.iter().find(|a| a.id == "claude:u2").unwrap();

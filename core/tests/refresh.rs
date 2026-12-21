@@ -5,9 +5,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use quotabar_core::merge::Trust;
-use quotabar_core::model::{Failure, Kind, Reading, Snapshot, Source, Window};
-use quotabar_core::store::{Store, with_reading};
+use quotabar_core::model::{Failure, Snapshot, Source};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -316,142 +314,87 @@ fn refresh_reports_not_installed() {
     let _ = fs::remove_dir_all(&root);
 }
 
-#[test]
-fn refresh_gemini_updates_reading_and_matches_account() {
-    let root = temp_dir("gemini-ok");
-    let state_dir = root.join("state");
+const AGY_USAGE: &str = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","remaining_fraction":0.8929590582847595,"reset_time":"2026-12-27T05:44:01Z"},{"id":"gemini-5h","remaining_fraction":0.8735879063606262,"reset_time":"2026-12-21T05:54:45Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","remaining_fraction":0.5,"reset_time":"2026-12-27T13:28:29Z"},{"id":"3p-5h","remaining_fraction":1}]}]}}}"#;
 
-    // Seed an existing Gemini account whose weekly reset matches the fixture within 120s.
-    let store = Store::open(state_dir.clone()).expect("open store");
-    let seeded = Reading {
-        id: "gemini:alice@example.com".to_string(),
-        source: Source::Gemini,
-        label: Some("alice@example.com".to_string()),
-        read_at: 1797800000,
-        changed_at: 1797800000,
-        is_current: false,
-        windows: vec![Window {
-            group: Some("gemini".to_string()),
-            kind: Kind::Weekly,
-            used_percent: 5.0,
-            resets_at: Some(1798350200),
-        }],
-    };
-    store
-        .update(|s| with_reading(s, seeded, Trust::Session))
-        .expect("seed store");
-
-    let fixture = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","remaining_fraction":0.8929590582847595,"reset_time":"2026-12-27T05:44:01Z"},{"id":"gemini-5h","remaining_fraction":0.8735879063606262,"reset_time":"2026-12-21T05:54:45Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","remaining_fraction":0.5,"reset_time":"2026-12-27T13:28:29Z"},{"id":"3p-5h","remaining_fraction":1}]}]}}}"#;
-    let fixture_file = root.join("agy-usage.json");
-    fs::write(&fixture_file, fixture).expect("write fixture");
-
-    let fake_agy = write_script(
-        &root,
-        "fake-agy",
-        &format!(
-            "if [ \"$AGY_CLI_DISABLE_AUTO_UPDATE\" != \"true\" ]; then exit 9; fi\n\
-             if [ \"$1\" != \"usage\" ] || [ \"$2\" != \"--json\" ]; then exit 8; fi\n\
-             cat '{}'",
-            fixture_file.display()
-        ),
+/// An `agy` that reports `account` until its usage is read, and `account_after` from then on.
+fn refresh_gemini(root: &Path, account: &str, account_after: &str) -> Snapshot {
+    fs::write(root.join("usage.json"), AGY_USAGE).expect("write usage");
+    fs::write(root.join("account"), account).expect("write account");
+    fs::write(root.join("account-after"), account_after).expect("write account");
+    let agy = write_script(
+        root,
+        "agy",
+        r#"[ "$AGY_CLI_DISABLE_AUTO_UPDATE" = "true" ] || exit 9
+case "$*" in
+  "login --status") cat "$HOME/account" ;;
+  "usage --json") cat "$HOME/usage.json"; cp "$HOME/account-after" "$HOME/account" ;;
+  *) exit 8 ;;
+esac"#,
     );
-
-    let bin = env!("CARGO_BIN_EXE_quotabar-core");
-    let out = Command::new(bin)
+    let out = Command::new(env!("CARGO_BIN_EXE_quotabar-core"))
         .args(["refresh", "gemini"])
-        .env("HOME", &root)
-        .env("QUOTABAR_HOME", &state_dir)
-        .env("QUOTABAR_AGY", &fake_agy)
+        .env("HOME", root)
+        .env("QUOTABAR_HOME", root.join("state"))
+        .env("QUOTABAR_AGY", &agy)
         .output()
         .expect("run refresh gemini");
+    assert!(out.status.success());
+    serde_json::from_slice(&out.stdout).expect("parse snapshot")
+}
 
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
+const ALICE: &str = "Signed in as Alice@Example.com (Google OAuth).";
+const BOB: &str = "Signed in as bob@example.com (Google OAuth).";
+
+#[test]
+fn refresh_gemini_files_each_account_under_its_own_address() {
+    let root = temp_dir("gemini-accounts");
+    let first = refresh_gemini(&root, ALICE, ALICE);
+    assert_eq!(first.accounts.len(), 1);
+    assert_eq!(first.accounts[0].id, "gemini:alice@example.com");
+    assert_eq!(
+        first.accounts[0].label.as_deref(),
+        Some("Alice@Example.com")
     );
-    let snap: Snapshot = serde_json::from_slice(&out.stdout).expect("parse snap");
-    assert_eq!(snap.accounts.len(), 1);
-    assert_eq!(snap.accounts[0].id, "gemini:alice@example.com");
-    assert_eq!(snap.accounts[0].label.as_deref(), Some("alice@example.com"));
-    assert!(snap.accounts[0].is_current);
-    assert_eq!(snap.accounts[0].windows.len(), 4);
+    assert_eq!(first.accounts[0].windows.len(), 4);
+    assert_eq!(first.sources[0].last_error, None);
 
-    let status = snap
-        .sources
+    let second = refresh_gemini(&root, BOB, BOB);
+    let current: Vec<(&str, bool)> = second
+        .accounts
         .iter()
-        .find(|s| s.source == Source::Gemini)
-        .expect("gemini status");
-    assert!(status.is_installed);
-    assert_eq!(status.failures, 0);
-    assert_eq!(status.last_error, None);
-
+        .map(|a| (a.id.as_str(), a.is_current))
+        .collect();
+    assert_eq!(
+        current,
+        [
+            ("gemini:alice@example.com", false),
+            ("gemini:bob@example.com", true)
+        ]
+    );
+    assert_eq!(second.accounts[0].windows, first.accounts[0].windows);
     let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
-fn refresh_gemini_absorbs_unknown_account() {
-    let root = temp_dir("gemini-absorb");
-    let state_dir = root.join("state");
+fn refresh_gemini_drops_numbers_when_the_account_changes_midway() {
+    let root = temp_dir("gemini-switch");
+    let snap = refresh_gemini(&root, ALICE, BOB);
+    assert!(snap.accounts.is_empty());
+    assert_eq!(snap.sources[0].last_error, Some(Failure::NotUpdated));
+    let _ = fs::remove_dir_all(&root);
+}
 
-    let store = Store::open(state_dir.clone()).expect("open store");
-    let alice = Reading {
-        id: "gemini:alice@example.com".to_string(),
-        source: Source::Gemini,
-        label: Some("alice@example.com".to_string()),
-        read_at: 1797800000,
-        changed_at: 1797800000,
-        is_current: false,
-        windows: vec![Window {
-            group: Some("gemini".to_string()),
-            kind: Kind::Weekly,
-            used_percent: 5.0,
-            resets_at: Some(1798350200),
-        }],
-    };
-    let unknown = Reading {
-        id: "gemini:unknown".to_string(),
-        source: Source::Gemini,
-        label: None,
-        read_at: 1797800010,
-        changed_at: 1797800010,
-        is_current: true,
-        windows: vec![Window {
-            group: Some("gemini".to_string()),
-            kind: Kind::Weekly,
-            used_percent: 8.0,
-            resets_at: Some(1798350220),
-        }],
-    };
-    store
-        .update(|s| {
-            let s = with_reading(s, alice, Trust::Session);
-            with_reading(s, unknown, Trust::Official)
-        })
-        .expect("seed store");
+#[test]
+fn refresh_gemini_replaces_the_unnamed_account_once_it_has_a_name() {
+    let root = temp_dir("gemini-unnamed");
+    let unnamed = "Signed in with an API key.";
+    let before = refresh_gemini(&root, unnamed, unnamed);
+    assert_eq!(before.accounts[0].id, "gemini:unknown");
+    assert_eq!(before.accounts[0].label, None);
 
-    let fixture = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","remaining_fraction":0.89,"reset_time":"2026-12-27T05:44:01Z"}]}]}}}"#;
-    let fixture_file = root.join("agy-usage.json");
-    fs::write(&fixture_file, fixture).expect("write fixture");
-    let fake_agy = write_script(
-        &root,
-        "fake-agy",
-        &format!("cat '{}'", fixture_file.display()),
-    );
-
-    let out = Command::new(env!("CARGO_BIN_EXE_quotabar-core"))
-        .args(["refresh", "gemini"])
-        .env("HOME", &root)
-        .env("QUOTABAR_HOME", &state_dir)
-        .env("QUOTABAR_AGY", &fake_agy)
-        .output()
-        .expect("run refresh gemini");
-    assert!(out.status.success());
-
-    let snap: Snapshot = serde_json::from_slice(&out.stdout).expect("parse snap");
-    assert_eq!(snap.accounts.len(), 1);
-    assert_eq!(snap.accounts[0].id, "gemini:alice@example.com");
-
+    let after = refresh_gemini(&root, ALICE, ALICE);
+    assert_eq!(after.accounts.len(), 1);
+    assert_eq!(after.accounts[0].id, "gemini:alice@example.com");
     let _ = fs::remove_dir_all(&root);
 }
 

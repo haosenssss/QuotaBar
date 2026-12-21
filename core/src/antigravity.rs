@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -9,13 +9,20 @@ use crate::model::{Kind, Reading, Snapshot, Source, Window};
 use crate::process::Command;
 
 pub const CLI_TIMEOUT: Duration = Duration::from_secs(60);
-const WEEKLY_TOLERANCE_SECS: i64 = 120;
-const UNKNOWN_ACCOUNT_ID: &str = "gemini:unknown";
+const UNNAMED_ACCOUNT_ID: &str = "gemini:unknown";
 
-pub fn command(program: PathBuf) -> Command {
+pub fn usage_command(program: &Path) -> Command {
+    command(program, &["usage", "--json"])
+}
+
+pub fn account_command(program: &Path) -> Command {
+    command(program, &["login", "--status"])
+}
+
+fn command(program: &Path, arguments: &[&str]) -> Command {
     Command {
-        program,
-        arguments: vec!["usage".to_string(), "--json".to_string()],
+        program: program.to_path_buf(),
+        arguments: arguments.iter().map(|a| a.to_string()).collect(),
         environment: vec![(
             "AGY_CLI_DISABLE_AUTO_UPDATE".to_string(),
             "true".to_string(),
@@ -24,7 +31,41 @@ pub fn command(program: PathBuf) -> Command {
     }
 }
 
-pub fn parse_usage(json: &Value, _now: i64) -> Option<Vec<Window>> {
+/// Reads "Signed in as a@b.com (Google OAuth)."; other ways to sign in have no address.
+pub fn parse_account(status: &str) -> Option<String> {
+    let (_, rest) = status.split_once("Signed in as ")?;
+    let address = rest.split_whitespace().next()?.trim_end_matches('.');
+    address.contains('@').then(|| address.to_string())
+}
+
+pub fn reading(account: Option<String>, windows: Vec<Window>, now: i64) -> Reading {
+    Reading {
+        id: account.as_ref().map_or_else(
+            || UNNAMED_ACCOUNT_ID.to_string(),
+            |address| format!("gemini:{}", address.to_lowercase()),
+        ),
+        source: Source::Gemini,
+        label: account,
+        read_at: now,
+        changed_at: now,
+        is_current: true,
+        windows,
+    }
+}
+
+/// The unnamed account is a stand-in until `agy` says who is signed in.
+pub fn drop_unnamed(snapshot: Snapshot) -> Snapshot {
+    Snapshot {
+        accounts: snapshot
+            .accounts
+            .into_iter()
+            .filter(|a| a.id != UNNAMED_ACCOUNT_ID)
+            .collect(),
+        ..snapshot
+    }
+}
+
+pub fn parse_usage(json: &Value) -> Option<Vec<Window>> {
     if json.get("status").and_then(Value::as_str) != Some("SUCCESS") {
         return None;
     }
@@ -50,63 +91,7 @@ pub fn parse_usage(json: &Value, _now: i64) -> Option<Vec<Window>> {
     (!windows.is_empty()).then_some(windows)
 }
 
-pub fn identify(accounts: &[Reading], windows: &[Window]) -> String {
-    let new_gem = weekly_reset(windows, "gemini");
-    let new_tp = weekly_reset(windows, "thirdParty");
-    if new_gem.is_none() && new_tp.is_none() {
-        return UNKNOWN_ACCOUNT_ID.to_string();
-    }
-
-    let matches: Vec<&Reading> = accounts
-        .iter()
-        .filter(|acc| {
-            acc.source == Source::Gemini
-                && acc.id.starts_with("gemini:")
-                && acc.id != UNKNOWN_ACCOUNT_ID
-                && weekly_resets_match(&acc.windows, new_gem, new_tp)
-        })
-        .collect();
-
-    if matches.len() == 1 {
-        matches[0].id.clone()
-    } else {
-        UNKNOWN_ACCOUNT_ID.to_string()
-    }
-}
-
-pub fn absorb_unknown(snapshot: Snapshot, account_id: &str) -> Snapshot {
-    if account_id == UNKNOWN_ACCOUNT_ID || !account_id.starts_with("gemini:") {
-        return snapshot;
-    }
-    let Some(named) = snapshot
-        .accounts
-        .iter()
-        .find(|a| a.id == account_id && a.source == Source::Gemini)
-    else {
-        return snapshot;
-    };
-    let named_gem = weekly_reset(&named.windows, "gemini");
-    let named_tp = weekly_reset(&named.windows, "thirdParty");
-    if named_gem.is_none() && named_tp.is_none() {
-        return snapshot;
-    }
-    let accounts = snapshot
-        .accounts
-        .into_iter()
-        .filter(|acc| {
-            !(acc.id == UNKNOWN_ACCOUNT_ID
-                && acc.source == Source::Gemini
-                && weekly_resets_match(&acc.windows, named_gem, named_tp))
-        })
-        .collect();
-    Snapshot {
-        schema: snapshot.schema,
-        accounts,
-        sources: snapshot.sources,
-    }
-}
-
-pub(crate) fn bucket_spec(id: &str) -> Option<(&'static str, Kind)> {
+fn bucket_spec(id: &str) -> Option<(&'static str, Kind)> {
     match id {
         "gemini-5h" => Some(("gemini", Kind::FiveHour)),
         "gemini-weekly" => Some(("gemini", Kind::Weekly)),
@@ -135,7 +120,7 @@ fn parse_bucket(obj: &Map<String, Value>) -> Option<Window> {
     })
 }
 
-pub(crate) fn parse_reset_time(s: &str) -> Option<i64> {
+fn parse_reset_time(s: &str) -> Option<i64> {
     let dt = OffsetDateTime::parse(s, &Rfc3339).ok()?;
     if dt.year() <= 1970 {
         return None;
@@ -148,37 +133,11 @@ pub(crate) fn parse_reset_time(s: &str) -> Option<i64> {
     })
 }
 
-fn weekly_reset(windows: &[Window], group: &str) -> Option<i64> {
-    windows
-        .iter()
-        .find(|w| w.group.as_deref() == Some(group) && w.kind == Kind::Weekly)
-        .and_then(|w| w.resets_at)
-}
-
-fn weekly_resets_match(acc_windows: &[Window], new_gem: Option<i64>, new_tp: Option<i64>) -> bool {
-    let pairs = [
-        (weekly_reset(acc_windows, "gemini"), new_gem),
-        (weekly_reset(acc_windows, "thirdParty"), new_tp),
-    ];
-    let mut matched = false;
-    for (a, b) in pairs {
-        if let (Some(x), Some(y)) = (a, b) {
-            if (x - y).abs() <= WEEKLY_TOLERANCE_SECS {
-                matched = true;
-            } else {
-                return false;
-            }
-        }
-    }
-    matched
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::model::{Kind, Source};
 
     const REAL_USAGE_FIXTURE: &str = r#"{
  "conversation_id": "",
@@ -245,39 +204,10 @@ mod tests {
  }
 }"#;
 
-    fn gemini_account(id: &str, gem_weekly: Option<i64>, tp_weekly: Option<i64>) -> Reading {
-        let mut windows = Vec::new();
-        if gem_weekly.is_some() {
-            windows.push(Window {
-                group: Some("gemini".to_string()),
-                kind: Kind::Weekly,
-                used_percent: 10.0,
-                resets_at: gem_weekly,
-            });
-        }
-        if tp_weekly.is_some() {
-            windows.push(Window {
-                group: Some("thirdParty".to_string()),
-                kind: Kind::Weekly,
-                used_percent: 50.0,
-                resets_at: tp_weekly,
-            });
-        }
-        Reading {
-            id: id.to_string(),
-            source: Source::Gemini,
-            label: Some(id.trim_start_matches("gemini:").to_string()),
-            read_at: 1797800000,
-            changed_at: 1797800000,
-            is_current: false,
-            windows,
-        }
-    }
-
     #[test]
     fn parse_usage_reads_both_groups() {
         let json: Value = serde_json::from_str(REAL_USAGE_FIXTURE).expect("valid fixture");
-        let windows = parse_usage(&json, 1797840000).expect("parsed windows");
+        let windows = parse_usage(&json).expect("parsed windows");
         assert_eq!(windows.len(), 4);
 
         let gem_w = windows
@@ -312,7 +242,7 @@ mod tests {
     #[test]
     fn parse_usage_rejects_non_success_and_1970_reset() {
         let bad = json!({ "status": "ERROR", "command": { "data": { "groups": [] } } });
-        assert!(parse_usage(&bad, 1797840000).is_none());
+        assert!(parse_usage(&bad).is_none());
 
         let epoch = json!({
             "status": "SUCCESS",
@@ -331,62 +261,21 @@ mod tests {
                 }
             }
         });
-        let windows = parse_usage(&epoch, 1797840000).expect("parsed");
+        let windows = parse_usage(&epoch).expect("parsed");
         assert_eq!(windows.len(), 1);
         assert_eq!(windows[0].resets_at, None);
         assert!((windows[0].used_percent - 25.0).abs() < 1e-6);
     }
 
     #[test]
-    fn identify_matches_weekly_reset() {
-        let accounts = vec![
-            gemini_account(
-                "gemini:alice@example.com",
-                Some(1798350200),
-                Some(1798378100),
-            ),
-            gemini_account("gemini:bob@example.com", Some(1798400000), Some(1798420000)),
-        ];
-        let windows = vec![
-            Window {
-                group: Some("gemini".to_string()),
-                kind: Kind::Weekly,
-                used_percent: 12.0,
-                resets_at: Some(1798350241),
-            },
-            Window {
-                group: Some("thirdParty".to_string()),
-                kind: Kind::Weekly,
-                used_percent: 50.0,
-                resets_at: Some(1798378109),
-            },
-        ];
-        assert_eq!(identify(&accounts, &windows), "gemini:alice@example.com");
-    }
-
-    #[test]
-    fn identify_is_unknown_when_two_accounts_match() {
-        let accounts = vec![
-            gemini_account("gemini:alice@example.com", Some(1798350200), None),
-            gemini_account("gemini:bob@example.com", Some(1798350260), None),
-        ];
-        let windows = vec![Window {
-            group: Some("gemini".to_string()),
-            kind: Kind::Weekly,
-            used_percent: 12.0,
-            resets_at: Some(1798350241),
-        }];
-        assert_eq!(identify(&accounts, &windows), "gemini:unknown");
-    }
-
-    #[test]
-    fn identify_is_unknown_without_accounts() {
-        let windows = vec![Window {
-            group: Some("gemini".to_string()),
-            kind: Kind::Weekly,
-            used_percent: 12.0,
-            resets_at: Some(1798350241),
-        }];
-        assert_eq!(identify(&[], &windows), "gemini:unknown");
+    fn parse_account_reads_only_addresses() {
+        let google = "Signed in as Alice@Example.com (Google OAuth).\n";
+        assert_eq!(parse_account(google).as_deref(), Some("Alice@Example.com"));
+        assert_eq!(
+            parse_account("Signed in as a@b.com.").as_deref(),
+            Some("a@b.com")
+        );
+        assert_eq!(parse_account("Signed in with an API key."), None);
+        assert_eq!(parse_account(""), None);
     }
 }

@@ -7,7 +7,7 @@ A macOS menu bar utility that shows remaining quota and reset countdowns for Cla
 - Active quota checks run strictly through the official `claude` and `agy` CLIs via `quotabar-core`.
 - No OAuth tokens are read, stored, or sent by QuotaBar.
 - Hover the menu bar icon to preview; click to pin; click a card's age to refresh manually.
-- Optional `agy` status line integration remembers multiple Gemini accounts while preserving any existing status line command.
+- Each Gemini account is recognized by the address `agy login --status` reports, and stays listed after you switch.
 
 ## Requirements
 

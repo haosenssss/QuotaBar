@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-const PRIVATE_DIR_MODE: u32 = 0o700;
+use crate::store::{lock_file, open_private_dir, write_private};
+
 const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
 
@@ -31,25 +31,12 @@ pub struct UsageStore {
 
 impl UsageStore {
     pub fn open(dir: PathBuf) -> io::Result<Self> {
-        fs::create_dir_all(&dir)?;
-        // Avoid touching directory metadata when mode is already 0700 to prevent watcher wakeups.
-        if fs::metadata(&dir)?.permissions().mode() & 0o777 != PRIVATE_DIR_MODE {
-            fs::set_permissions(&dir, fs::Permissions::from_mode(PRIVATE_DIR_MODE))?;
-        }
+        open_private_dir(&dir)?;
         Ok(Self { dir })
     }
 
     pub fn lock(&self) -> io::Result<File> {
-        let path = self.dir.join("usage.lock");
-        let file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(path)?;
-        file.lock()?;
-        Ok(file)
+        lock_file(&self.dir.join("usage.lock"))
     }
 
     pub fn read_rows(&self) -> io::Result<HashMap<u64, Row>> {
@@ -82,7 +69,7 @@ impl UsageStore {
                 row.day, row.model, row.tokens
             );
         }
-        write_atomic(&self.dir, "usage-rows.tsv", &buf)
+        write_private(&self.dir.join("usage-rows.tsv"), &buf)
     }
 
     pub fn read_files(&self) -> io::Result<BTreeMap<String, FileState>> {
@@ -97,7 +84,7 @@ impl UsageStore {
 
     pub fn write_files(&self, files: &BTreeMap<String, FileState>) -> io::Result<()> {
         let bytes = serde_json::to_vec(files).map_err(io::Error::other)?;
-        write_atomic(&self.dir, "usage-files.json", &bytes)
+        write_private(&self.dir.join("usage-files.json"), &bytes)
     }
 }
 
@@ -139,20 +126,4 @@ fn parse_tsv_line(line: &str) -> Option<(u64, Row)> {
         return None;
     }
     Some((hash, Row { day, model, tokens }))
-}
-
-fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
-    let tmp = dir.join(format!("{name}.tmp-{}", std::process::id()));
-    let mut file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    // Enforce 0600 even if umask or an existing temp file had wider permissions.
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(tmp, dir.join(name))
 }

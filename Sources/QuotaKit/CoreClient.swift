@@ -1,31 +1,8 @@
 import Foundation
 
-public enum HookAction: String, Sendable {
-    case install
-    case remove
-    case status
-}
-
-public enum HookState: String, Codable, Equatable, Sendable {
-    case installed
-    case notInstalled
-    case changed
-}
-
-public struct HookStatus: Codable, Equatable, Sendable {
-    public let state: HookState
-    public let settingsFound: Bool
-
-    public init(state: HookState, settingsFound: Bool) {
-        self.state = state
-        self.settingsFound = settingsFound
-    }
-}
-
 public protocol QuotaCore: Sendable {
     func snapshot() async throws -> Snapshot
     func refresh(_ source: Source) async throws -> Snapshot
-    func hook(_ action: HookAction) async throws -> HookStatus
 }
 
 public enum CoreClientError: Error, Equatable, Sendable {
@@ -52,11 +29,6 @@ public struct ProcessCore: QuotaCore {
     public func refresh(_ source: Source) async throws -> Snapshot {
         let data = try await run(arguments: ["refresh", source.rawValue])
         return try decode(Snapshot.self, from: data)
-    }
-
-    public func hook(_ action: HookAction) async throws -> HookStatus {
-        let data = try await run(arguments: ["hook", action.rawValue])
-        return try decode(HookStatus.self, from: data)
     }
 
     private func resolveExecutableURL() -> URL? {

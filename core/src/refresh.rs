@@ -1,5 +1,6 @@
 use std::env;
 use std::io;
+use std::path::Path;
 
 use serde_json::Value;
 
@@ -7,20 +8,14 @@ use crate::antigravity;
 use crate::claude;
 use crate::clock;
 use crate::locate;
-use crate::merge::Trust;
-use crate::model::{Failure, Reading, Snapshot, Source, SourceStatus, Window};
+use crate::model::{Failure, Reading, Snapshot, Source, SourceStatus};
 use crate::process;
 use crate::store::{Store, with_reading};
 
-enum RefreshData {
-    Claude(Reading),
-    Gemini(Vec<Window>),
-}
-
 pub fn refresh(store: &Store, source: Source) -> io::Result<Snapshot> {
     let result = match source {
-        Source::Claude => fetch_claude().map(RefreshData::Claude),
-        Source::Gemini => fetch_gemini().map(RefreshData::Gemini),
+        Source::Claude => fetch_claude(),
+        Source::Gemini => fetch_gemini(),
     };
     let now = clock::now_unix();
     store.update(|snap| apply_result(snap, source, result, now))
@@ -38,12 +33,24 @@ fn fetch_claude() -> Result<Reading, Failure> {
     }
 }
 
-fn fetch_gemini() -> Result<Vec<Window>, Failure> {
+fn fetch_gemini() -> Result<Reading, Failure> {
     let program = locate::find("agy", "QUOTABAR_AGY").ok_or(Failure::NotInstalled)?;
-    let output = process::run(&antigravity::command(program))?;
+    let account = signed_in_account(&program)?;
+    let output = process::run(&antigravity::usage_command(&program))?;
     let json: Value = serde_json::from_str(&output.stdout).map_err(|_| Failure::Unreadable)?;
-    antigravity::parse_usage(&json, clock::now_unix())
-        .ok_or_else(|| signed_out_or(&output, Failure::Unreadable))
+    let windows = antigravity::parse_usage(&json)
+        .ok_or_else(|| signed_out_or(&output, Failure::Unreadable))?;
+    // The usage does not say whose it is, so a switch in between makes it worthless.
+    if signed_in_account(&program)? != account {
+        return Err(Failure::NotUpdated);
+    }
+    Ok(antigravity::reading(account, windows, clock::now_unix()))
+}
+
+fn signed_in_account(program: &Path) -> Result<Option<String>, Failure> {
+    let output = process::run(&antigravity::account_command(program))?;
+    Ok(antigravity::parse_account(&output.stdout)
+        .or_else(|| antigravity::parse_account(&output.stderr)))
 }
 
 /// Being signed out does not always come with an error code.
@@ -58,28 +65,21 @@ fn signed_out_or(output: &process::Output, failure: Failure) -> Failure {
 fn apply_result(
     snap: Snapshot,
     source: Source,
-    result: Result<RefreshData, Failure>,
+    result: Result<Reading, Failure>,
     now: i64,
 ) -> Snapshot {
-    let (snap, status_err) = match result {
-        Ok(RefreshData::Claude(reading)) => (with_reading(snap, reading, Trust::Official), None),
-        Ok(RefreshData::Gemini(windows)) => {
-            let id = antigravity::identify(&snap.accounts, &windows);
-            let reading = Reading {
-                id: id.clone(),
-                source: Source::Gemini,
-                label: None,
-                read_at: now,
-                changed_at: now,
-                is_current: true,
-                windows,
+    match result {
+        Ok(reading) => {
+            let is_named_gemini = source == Source::Gemini && reading.label.is_some();
+            let snap = if is_named_gemini {
+                antigravity::drop_unnamed(snap)
+            } else {
+                snap
             };
-            let snap = with_reading(snap, reading, Trust::Official);
-            (antigravity::absorb_unknown(snap, &id), None)
+            with_source_status(with_reading(snap, reading), source, None, now)
         }
-        Err(err) => (snap, Some(err)),
-    };
-    with_source_status(snap, source, status_err, now)
+        Err(err) => with_source_status(snap, source, Some(err), now),
+    }
 }
 
 fn with_source_status(

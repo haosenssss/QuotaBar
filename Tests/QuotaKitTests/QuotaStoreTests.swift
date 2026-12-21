@@ -46,10 +46,6 @@ private actor FakeQuotaCore: QuotaCore {
         }
         return try refreshResult.get()
     }
-
-    func hook(_ action: HookAction) async throws -> HookStatus {
-        HookStatus(state: .notInstalled, settingsFound: false)
-    }
 }
 
 @Suite("QuotaStore")
@@ -138,6 +134,9 @@ struct QuotaStoreTests {
         try Data("b".utf8).write(to: fileB)
         try Data("c".utf8).write(to: fileB)
 
+        for _ in 0..<50 where await core.snapshotCount == 0 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         try await Task.sleep(for: .milliseconds(500))
         #expect(await core.snapshotCount == 1)
     }
