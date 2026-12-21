@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+@testable import QuotaKit
+
+@Suite("WindowDisplay")
+struct WindowDisplayTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func remainingMatchesOfficialRounding() {
+        let future = now.addingTimeInterval(3600)
+        let cases: [(used: Double, expected: Int)] = [
+            (45.2, 54),
+            (48.9, 51),
+            (66.5, 33),
+            (38.2, 61),
+            ((1.0 - 0.5) * 100.0, 50),
+        ]
+
+        for entry in cases {
+            let window = Window(group: nil, kind: .fiveHour, usedPercent: entry.used, resetsAt: future)
+            let display = WindowDisplay(window, now: now)
+            #expect(display.remaining == entry.expected)
+            #expect(display.isInferred == false)
+        }
+    }
+
+    @Test func pastResetShowsInferredFull() {
+        let pastWindow = Window(
+            group: nil,
+            kind: .fiveHour,
+            usedPercent: 85.0,
+            resetsAt: now.addingTimeInterval(-5)
+        )
+        let display = WindowDisplay(pastWindow, now: now)
+        #expect(display.remaining == 100)
+        #expect(display.fraction == 1.0)
+        #expect(display.isInferred == true)
+        #expect(display.level == .ok)
+        #expect(display.countdown == "Reset")
+
+        let exactResetWindow = Window(group: nil, kind: .fiveHour, usedPercent: 50.0, resetsAt: now)
+        let exactDisplay = WindowDisplay(exactResetWindow, now: now)
+        #expect(exactDisplay.remaining == 100)
+        #expect(exactDisplay.isInferred == true)
+        #expect(exactDisplay.countdown == "Reset")
+    }
+
+    @Test func countdownFormats() {
+        let cases: [(seconds: TimeInterval, expected: String)] = [
+            (8048, "2:14:08"),
+            (2301, "0:38:21"),
+            (86399, "23:59:59"),
+            (367200, "4d 6h"),
+        ]
+
+        for entry in cases {
+            let window = Window(
+                group: nil,
+                kind: .fiveHour,
+                usedPercent: 20.0,
+                resetsAt: now.addingTimeInterval(entry.seconds)
+            )
+            let display = WindowDisplay(window, now: now)
+            #expect(display.countdown == entry.expected)
+        }
+
+        let unstarted = Window(group: nil, kind: .fiveHour, usedPercent: 0.0, resetsAt: nil)
+        #expect(WindowDisplay(unstarted, now: now).countdown == "Not started")
+    }
+
+    @Test func levelThresholds() {
+        let future = now.addingTimeInterval(3600)
+        #expect(WindowDisplay(Window(kind: .fiveHour, usedPercent: 91.0, resetsAt: future), now: now).level == .critical)
+        #expect(WindowDisplay(Window(kind: .fiveHour, usedPercent: 90.0, resetsAt: future), now: now).level == .low)
+        #expect(WindowDisplay(Window(kind: .fiveHour, usedPercent: 71.0, resetsAt: future), now: now).level == .low)
+        #expect(WindowDisplay(Window(kind: .fiveHour, usedPercent: 70.0, resetsAt: future), now: now).level == .ok)
+    }
+}

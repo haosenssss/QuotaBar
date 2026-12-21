@@ -1,0 +1,59 @@
+import Foundation
+
+public enum Level: Equatable, Sendable {
+    case ok
+    case low
+    case critical
+}
+
+public struct WindowDisplay: Equatable, Sendable {
+    public let remaining: Int
+    public let fraction: Double
+    public let isInferred: Bool
+    public let level: Level
+    public let countdown: String
+
+    public init(_ window: Window, now: Date) {
+        if let resetsAt = window.resetsAt, resetsAt <= now {
+            self.remaining = 100
+            self.fraction = 1.0
+            self.isInferred = true
+            self.level = .ok
+            self.countdown = "Reset"
+            return
+        }
+
+        let used = window.usedPercent.isFinite ? min(max(window.usedPercent, 0), 100) : 0
+        // Official UI rounds used percent up, so floor(100 - used) keeps used + remaining at 100.
+        let computed = Int(floor(100.0 - used + 1e-6))
+        self.remaining = min(max(computed, 0), 100)
+        self.fraction = min(max((100.0 - used) / 100.0, 0.0), 1.0)
+        self.isInferred = false
+        self.level = Self.level(for: self.remaining)
+        self.countdown = Self.formatCountdown(resetsAt: window.resetsAt, now: now)
+    }
+
+    private static func level(for remaining: Int) -> Level {
+        if remaining < 10 {
+            return .critical
+        }
+        if remaining < 30 {
+            return .low
+        }
+        return .ok
+    }
+
+    private static func formatCountdown(resetsAt: Date?, now: Date) -> String {
+        guard let resetsAt else { return "Not started" }
+        let seconds = max(0, Int(resetsAt.timeIntervalSince(now)))
+        if seconds >= 86_400 {
+            let days = seconds / 86_400
+            let hours = (seconds % 86_400) / 3_600
+            return "\(days)d \(hours)h"
+        }
+        let hours = seconds / 3_600
+        let minutes = (seconds % 3_600) / 60
+        let secs = seconds % 60
+        return String(format: "%d:%02d:%02d", hours, minutes, secs)
+    }
+}
