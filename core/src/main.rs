@@ -13,6 +13,7 @@ use quotabar_core::merge::Trust;
 use quotabar_core::model::{Snapshot, Source};
 use quotabar_core::refresh;
 use quotabar_core::store::{Store, with_reading};
+use quotabar_core::usage;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -30,9 +31,10 @@ fn main() -> ExitCode {
         ["hook", "status"] => print_json(hook::status(&home_dir(), &state_dir())),
         ["hook", "install"] => print_json(run_hook_install()),
         ["hook", "remove"] => print_json(hook::remove(&home_dir(), &state_dir())),
+        ["usage"] => print_json(usage::run(&home_dir(), &state_dir())),
         _ => {
             eprintln!(
-                "usage: quotabar-core snapshot | refresh claude|gemini | capture agy [--then <cmd>] | hook install|remove|status"
+                "usage: quotabar-core snapshot | refresh claude|gemini | capture agy [--then <cmd>] | hook install|remove|status | usage"
             );
             ExitCode::from(2)
         }
