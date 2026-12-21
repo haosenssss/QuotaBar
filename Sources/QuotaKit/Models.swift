@@ -2,6 +2,7 @@ import Foundation
 
 public enum Source: String, Codable, Equatable, Hashable, CaseIterable, Sendable {
     case claude
+    case codex
     case gemini
     case kimi
     case openCodeGo

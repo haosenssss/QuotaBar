@@ -1,9 +1,7 @@
 import Foundation
 
 public enum SourceInfo {
-    public static let addableSources: [Source] = [
-        .gemini, .kimi, .openCodeGo, .glm, .miniMax, .deepSeek, .openRouter,
-    ]
+    public static let addableSources: [Source] = Source.allCases
 
     public static func cleanKey(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,9 +33,13 @@ public enum SourceInfo {
 public extension Source {
     var isKeySource: Bool {
         switch self {
-        case .claude, .gemini: false
+        case .claude, .codex, .gemini: false
         case .kimi, .openCodeGo, .glm, .miniMax, .deepSeek, .openRouter: true
         }
+    }
+
+    var hidesWhenEmpty: Bool {
+        self == .codex || isKeySource
     }
 
     var isBalanceOnly: Bool {
@@ -55,7 +57,7 @@ public extension Source {
         case .miniMax: URL(string: "https://platform.minimax.io/user-center/payment/token-plan")
         case .deepSeek: URL(string: "https://platform.deepseek.com/api_keys")
         case .openRouter: URL(string: "https://openrouter.ai/settings/keys")
-        case .claude, .gemini: nil
+        case .claude, .codex, .gemini: nil
         }
     }
 

@@ -10,6 +10,10 @@ struct RenderTests {
     private static let fixedNow = Date(timeIntervalSince1970: 1_797_844_800)
 
     init() {
+        Self.registerFonts()
+    }
+
+    static func registerFonts() {
         let fonts = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -296,15 +300,26 @@ struct RenderTests {
                 width: 480,
                 dark: false
             )
+            let addClaudeData = try render(
+                SettingsView(
+                    preferences: prefs,
+                    store: listStore,
+                    addFlow: AddAccountFlow(isExpanded: true, selectedSource: .claude)
+                ),
+                width: 480,
+                dark: false
+            )
 
             #expect(!addListData.isEmpty)
             #expect(!addKeyData.isEmpty)
+            #expect(!addClaudeData.isEmpty)
 
             if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
                 let folder = URL(fileURLWithPath: dir)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try addListData.write(to: folder.appendingPathComponent("add-light.png"))
                 try addKeyData.write(to: folder.appendingPathComponent("add-key-light.png"))
+                try addClaudeData.write(to: folder.appendingPathComponent("add-claude-light.png"))
             }
         }
     }
@@ -317,6 +332,26 @@ struct RenderTests {
     }
 
     private func allKeysSnapshot(now: Date) -> Snapshot {
+        let extraCLI: [Account] = [
+            Account(
+                id: "claude:2", source: .claude, label: "alex.work@example.com",
+                readAt: now.addingTimeInterval(-300), changedAt: now.addingTimeInterval(-300),
+                isCurrent: false, isManaged: true,
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 31, resetsAt: now.addingTimeInterval(10_800)),
+                    Window(kind: .weekly, usedPercent: 18, resetsAt: now.addingTimeInterval(5 * 86_400 + 4 * 3_600)),
+                ]
+            ),
+            Account(
+                id: "codex:alex@example.com", source: .codex, label: "alex@example.com",
+                readAt: now.addingTimeInterval(-120), changedAt: now.addingTimeInterval(-120),
+                isCurrent: true, isManaged: false,
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 22, resetsAt: now.addingTimeInterval(9_000)),
+                    Window(kind: .weekly, usedPercent: 35, resetsAt: now.addingTimeInterval(4 * 86_400 + 8 * 3_600)),
+                ]
+            ),
+        ]
         let accounts: [Account] = [
             Account(
                 id: "kimi:1", source: .kimi, label: "Key \u{00B7}\u{00B7}\u{00B7}a3f2",
@@ -380,7 +415,11 @@ struct RenderTests {
                 isCurrent: false, isManaged: true, balance: "$12.00", windows: []
             ),
         ]
-        return Snapshot(schema: 1, accounts: sampleSnapshot(now: now).accounts + accounts, sources: sampleSnapshot(now: now).sources)
+        return Snapshot(
+            schema: 1,
+            accounts: sampleSnapshot(now: now).accounts + extraCLI + accounts,
+            sources: sampleSnapshot(now: now).sources
+        )
     }
 
     private func sampleUsageReport(today: Date, calendar: Calendar) -> UsageReport {

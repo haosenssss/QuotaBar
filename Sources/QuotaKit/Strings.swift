@@ -23,12 +23,9 @@ enum Strings {
     static let addAccountAccessibility = "Add account"
 
     static let accounts = "Accounts"
-    static let signedInWithAgy = "Signed in with agy"
-    static let signedInWithClaude = "Signed in with claude"
     static let addAccount = "Add account"
     static let add = "Add"
     static let signIn = "Sign in"
-    static let signInWithGoogle = "Sign in with Google"
     static let getAKey = "Get a key"
     static let miniMaxKeyHint = "Use your Token Plan subscription key."
     static let remove = "Remove"
@@ -36,7 +33,6 @@ enum Strings {
     static let back = "Back"
     static let cancelSignInAccessibility = "Cancel sign-in"
     static let finishSigningIn = "Finish signing in in your browser"
-    static let addAccountHint = "Opens Google sign-in in your browser. Your current sign-in stays as it is."
     static let accountAlreadyHere = "That account is already here."
     static let keyAlreadyHere = "That key is already here."
     static let keyNotAccepted = "That key was not accepted."
@@ -45,8 +41,35 @@ enum Strings {
     static let couldNotRemoveKey = "Could not remove this key."
     static let signInNotCompleted = "Sign-in was not completed."
     static let couldNotSignIn = "Could not sign in."
-    static let removeAccountMessage = "Its sign-in on this Mac is deleted. Your account itself is not changed."
+    static let removeAccountMessage = "Its sign-in in QuotaBar is deleted. Your other sign-ins and account are not changed."
     static let removeKeyMessage = "The key is deleted from this Mac's keychain."
+
+    static func signedInWithCLI(_ source: Source) -> String {
+        switch source {
+        case .claude: "Signed in with claude"
+        case .codex: "Signed in with codex"
+        case .gemini: "Signed in with agy"
+        default: ""
+        }
+    }
+
+    static func signInButton(_ source: Source) -> String {
+        switch source {
+        case .claude: "Sign in with Claude"
+        case .codex: "Sign in with ChatGPT"
+        case .gemini: "Sign in with Google"
+        default: signIn
+        }
+    }
+
+    static func signInHint(_ source: Source) -> String {
+        switch source {
+        case .claude: "Opens Claude sign-in in your browser. Your current sign-in stays as it is."
+        case .codex: "Opens ChatGPT sign-in in your browser. Your current sign-in stays as it is."
+        case .gemini: "Opens Google sign-in in your browser. Your current sign-in stays as it is."
+        default: ""
+        }
+    }
 
     static func pasteYourKey(_ source: Source) -> String {
         "Paste your \(sourceName(source)) key"
@@ -97,6 +120,7 @@ enum Strings {
     static func sourceName(_ source: Source) -> String {
         switch source {
         case .claude: "Claude"
+        case .codex: "Codex"
         case .gemini: "Gemini"
         case .kimi: "Kimi Code"
         case .openCodeGo: "OpenCode Go"
@@ -135,6 +159,7 @@ enum Strings {
     static func notInstalled(_ source: Source) -> String {
         switch source {
         case .claude: "Claude Code is not installed"
+        case .codex: "Codex was not found, or it does not start. Install it again and retry."
         case .gemini: "agy is not installed"
         default: "\(sourceName(source)) is not available"
         }
@@ -143,6 +168,7 @@ enum Strings {
     static func signedOut(_ source: Source) -> String {
         switch source {
         case .claude: "Sign in with \"claude\""
+        case .codex: "Sign in with \"codex\""
         case .gemini: "Sign in with \"agy\""
         default: keyNotAccepted
         }

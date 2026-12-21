@@ -176,10 +176,14 @@ struct PanelView: View {
         }
     }
 
-    private func quotaCards(snapshot: Snapshot, refreshing: Set<Source>, now: Date) -> some View {
-        let visibleSources = Source.allCases.filter { source in
-            !source.isKeySource || snapshot.accounts.contains { $0.source == source }
+    nonisolated static func visibleSources(in snapshot: Snapshot) -> [Source] {
+        Source.allCases.filter { source in
+            !source.hidesWhenEmpty || snapshot.accounts.contains { $0.source == source }
         }
+    }
+
+    private func quotaCards(snapshot: Snapshot, refreshing: Set<Source>, now: Date) -> some View {
+        let visibleSources = Self.visibleSources(in: snapshot)
         return VStack(spacing: 8) {
             ForEach(visibleSources, id: \.self) { source in
                 SourceCard(

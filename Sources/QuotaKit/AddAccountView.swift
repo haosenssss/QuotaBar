@@ -55,8 +55,8 @@ struct AddAccountView: View {
                     flow.openSourceList()
                 }
             } else if let source = flow.selectedSource {
-                if source == .gemini {
-                    geminiDetailView
+                if !source.isKeySource {
+                    signInDetailView(for: source)
                 } else {
                     keyDetailView(for: source)
                 }
@@ -68,7 +68,9 @@ struct AddAccountView: View {
             keyInput = ""
         }
         .onChange(of: store.isAddingAccount) { wasAdding, isAdding in
-            if wasAdding, !isAdding, flow.selectedSource == .gemini, store.addAccountMessage == nil {
+            if wasAdding, !isAdding,
+               let source = flow.selectedSource, !source.isKeySource,
+               store.addAccountMessage == nil {
                 flow.collapse()
             }
         }
@@ -130,14 +132,14 @@ struct AddAccountView: View {
         }
     }
 
-    private var geminiDetailView: some View {
+    private func signInDetailView(for source: Source) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            detailHeader(for: .gemini, trailing: { EmptyView() })
-            Text(Strings.addAccountHint)
+            detailHeader(for: source, trailing: { EmptyView() })
+            Text(Strings.signInHint(source))
                 .font(.poppins(11))
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            geminiControls
+            signInControls(for: source)
             errorMessageView
         }
         .padding(12)
@@ -145,11 +147,11 @@ struct AddAccountView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
     }
 
-    private var geminiControls: some View {
+    private func signInControls(for source: Source) -> some View {
         HStack(spacing: 8) {
             if store.isAddingAccount {
                 actionButton(
-                    id: "cancel-google",
+                    id: "cancel-signin-\(source.rawValue)",
                     title: Strings.cancel,
                     accessibilityLabel: Strings.cancelSignInAccessibility,
                     disabled: false
@@ -164,16 +166,17 @@ struct AddAccountView: View {
                     .font(.poppins(11.5))
                     .foregroundStyle(Theme.muted)
             } else {
+                let buttonTitle = Strings.signInButton(source)
                 actionButton(
-                    id: "signin-google",
-                    title: Strings.signInWithGoogle,
-                    accessibilityLabel: Strings.signInWithGoogle,
+                    id: "signin-\(source.rawValue)",
+                    title: buttonTitle,
+                    accessibilityLabel: buttonTitle,
                     disabled: false
                 ) {
-                    store.addAccount(.gemini)
+                    store.addAccount(source)
                 }
                 actionButton(
-                    id: "cancel-gemini-detail",
+                    id: "cancel-detail-\(source.rawValue)",
                     title: Strings.cancel,
                     accessibilityLabel: Strings.cancel,
                     disabled: false

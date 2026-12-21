@@ -52,6 +52,7 @@ final class InMemoryKeyStore: KeyStoring, @unchecked Sendable {
 actor FakeKeyCore: QuotaCore {
     var snapshotResult: Result<Snapshot, Error> = .success(.empty)
     var refreshResult: Result<Snapshot, Error> = .success(.empty)
+    var addAccountResult: Result<Snapshot, Error> = .success(.empty)
     var addKeyResult: Result<Snapshot, Error> = .success(.empty)
     var removeResult: Result<Snapshot, Error> = .success(.empty)
 
@@ -64,6 +65,7 @@ actor FakeKeyCore: QuotaCore {
     func setHoldsRefresh(_ holds: Bool) { holdsRefresh = holds }
     func setSnapshotResult(_ result: Result<Snapshot, Error>) { snapshotResult = result }
     func setRefreshResult(_ result: Result<Snapshot, Error>) { refreshResult = result }
+    func setAddAccountResult(_ result: Result<Snapshot, Error>) { addAccountResult = result }
     func setAddKeyResult(_ result: Result<Snapshot, Error>) { addKeyResult = result }
     func setRemoveResult(_ result: Result<Snapshot, Error>) { removeResult = result }
 
@@ -81,7 +83,7 @@ actor FakeKeyCore: QuotaCore {
 
     func addAccount(_ source: Source) async throws -> Snapshot {
         addAccountCalls.append(source)
-        return try snapshotResult.get()
+        return try addAccountResult.get()
     }
 
     func addKeyAccount(_ source: Source, payload: KeyPayload) async throws -> Snapshot {
@@ -266,7 +268,7 @@ struct KeyAccountTests {
         }
 
         let refreshedSources = Set((await core.refreshCalls).map(\.0))
-        #expect(refreshedSources == [.claude, .gemini])
+        #expect(refreshedSources == [.claude, .codex, .gemini])
     }
 
     @Test func balanceOnlySourceTakesOneRow() {

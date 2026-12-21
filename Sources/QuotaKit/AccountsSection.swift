@@ -114,6 +114,13 @@ struct AccountsSection: View {
         .frame(minHeight: 28)
     }
 
+    @MainActor
+    static func startSignIn(for source: Source, flow: AddAccountFlow, store: QuotaStore) {
+        // Shows the progress, the cancel button and any error of the sign-in.
+        flow.select(source)
+        store.addAccount(source)
+    }
+
     @ViewBuilder
     private func accountControls(_ account: Account, address: String, isRemoving: Bool) -> some View {
         if account.source.isKeySource || account.isManaged {
@@ -126,7 +133,7 @@ struct AccountsSection: View {
                 pendingRemoval = account
             }
         } else if account.isCurrent {
-            Text(account.source == .claude ? Strings.signedInWithClaude : Strings.signedInWithAgy)
+            Text(Strings.signedInWithCLI(account.source))
                 .font(.poppins(11.5))
                 .foregroundStyle(Theme.muted)
                 .fixedSize()
@@ -138,9 +145,7 @@ struct AccountsSection: View {
                     accessibilityLabel: Strings.signInAccount(address),
                     disabled: store.isAddingAccount || isRemoving
                 ) {
-                    // Shows the progress, the cancel button and any error of the sign-in.
-                    addFlow.select(.gemini)
-                    store.addAccount(.gemini)
+                    Self.startSignIn(for: account.source, flow: addFlow, store: store)
                 }
                 actionButton(
                     id: "remove-\(account.id)",
