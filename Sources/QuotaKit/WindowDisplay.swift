@@ -24,8 +24,9 @@ public struct WindowDisplay: Equatable, Sendable {
         }
 
         let used = window.usedPercent.isFinite ? min(max(window.usedPercent, 0), 100) : 0
-        // Official UI rounds used percent up, so floor(100 - used) keeps used + remaining at 100.
-        let computed = Int(floor(100.0 - used + 1e-6))
+        // Same numbers as the official screens: agy rounds to the nearest, Claude rounds the used part up.
+        let isFromAgy = window.group == "gemini" || window.group == "thirdParty"
+        let computed = isFromAgy ? Int((100 - used).rounded()) : Int(floor(100 - used + 1e-6))
         self.remaining = min(max(computed, 0), 100)
         self.fraction = min(max((100.0 - used) / 100.0, 0.0), 1.0)
         self.isInferred = false

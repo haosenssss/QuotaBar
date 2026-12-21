@@ -24,6 +24,19 @@ struct WindowDisplayTests {
         }
     }
 
+    /// Pairs of real fractions and what `agy usage` printed for them.
+    @Test func geminiRoundsToTheNearestLikeAgy() {
+        let cases: [(left: Double, expected: Int)] = [
+            (0.75923, 76), (0.8929590582847595, 89), (0.8735879063606262, 87), (0.5, 50), (1, 100),
+        ]
+        for group in ["gemini", "thirdParty"] {
+            for entry in cases {
+                let window = Window(group: group, kind: .weekly, usedPercent: (1 - entry.left) * 100, resetsAt: now.addingTimeInterval(3600))
+                #expect(WindowDisplay(window, now: now).remaining == entry.expected)
+            }
+        }
+    }
+
     @Test func pastResetShowsInferredFull() {
         let pastWindow = Window(
             group: nil,
