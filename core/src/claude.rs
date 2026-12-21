@@ -1,10 +1,17 @@
+use std::fs;
+use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::model::{Kind, Reading, Source, Window};
+use crate::model::{Failure, Kind, Reading, Source, Window};
+use crate::process::Command;
+
+pub const CLI_TIMEOUT: Duration = Duration::from_secs(30);
+pub const FRESHNESS_GRACE_MS: i64 = 90_000;
 
 const WINDOW_SPECS: [(&str, Option<&str>, Kind); 4] = [
     ("five_hour", None, Kind::FiveHour),
@@ -12,6 +19,28 @@ const WINDOW_SPECS: [(&str, Option<&str>, Kind); 4] = [
     ("seven_day_opus", Some("opus"), Kind::Weekly),
     ("seven_day_sonnet", Some("sonnet"), Kind::Weekly),
 ];
+
+pub fn command(program: PathBuf) -> Command {
+    Command {
+        program,
+        arguments: vec![
+            "-p".to_string(),
+            "/usage".to_string(),
+            "--output-format".to_string(),
+            "json".to_string(),
+            "--no-session-persistence".to_string(),
+            "--setting-sources".to_string(),
+            String::new(),
+            "--tools".to_string(),
+            String::new(),
+            "--strict-mcp-config".to_string(),
+            "--settings".to_string(),
+            r#"{"disableAllHooks":true}"#.to_string(),
+        ],
+        environment: Vec::new(),
+        timeout: CLI_TIMEOUT,
+    }
+}
 
 pub fn config_file(env: impl Fn(&str) -> Option<String>) -> PathBuf {
     if let Some(dir) = env("CLAUDE_CONFIG_DIR").filter(|s| !s.is_empty()) {
@@ -21,7 +50,24 @@ pub fn config_file(env: impl Fn(&str) -> Option<String>) -> PathBuf {
     PathBuf::from(home).join(".claude.json")
 }
 
+pub fn read_cache_with_fetched_at(
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<(Reading, i64)>, Failure> {
+    let path = config_file(env);
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(Failure::Unreadable),
+    };
+    let json: Value = serde_json::from_slice(&bytes).map_err(|_| Failure::Unreadable)?;
+    Ok(parse_cache_with_fetched_at(&json))
+}
+
 pub fn parse_cache(json: &Value) -> Option<Reading> {
+    parse_cache_with_fetched_at(json).map(|(reading, _)| reading)
+}
+
+pub fn parse_cache_with_fetched_at(json: &Value) -> Option<(Reading, i64)> {
     let cache = json.get("cachedUsageUtilization")?.as_object()?;
     let account_uuid = cache
         .get("accountUuid")?
@@ -43,7 +89,7 @@ pub fn parse_cache(json: &Value) -> Option<Reading> {
     }
 
     let (label, is_current) = match_oauth_account(json, account_uuid);
-    Some(Reading {
+    let reading = Reading {
         id: format!("claude:{account_uuid}"),
         source: Source::Claude,
         label,
@@ -51,7 +97,8 @@ pub fn parse_cache(json: &Value) -> Option<Reading> {
         changed_at: read_at,
         is_current,
         windows,
-    })
+    };
+    Some((reading, fetched_at_ms))
 }
 
 fn match_oauth_account(json: &Value, account_uuid: &str) -> (Option<String>, bool) {
