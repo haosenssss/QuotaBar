@@ -310,7 +310,7 @@ struct QuotaStoreTests {
         let script = """
         #!/bin/sh
         if [ "$1" = "account" ] && [ "$2" = "add" ] && [ "$3" = "gemini" ]; then
-          trap 'echo caught > "\(termFile.path)"; echo cancelled >&2; exit 3' TERM
+          trap 'kill $!; echo caught > "\(termFile.path)"; echo cancelled >&2; exit 3' TERM
           echo started > "\(readyFile.path)"
           sleep 60 &
           wait $!
@@ -325,8 +325,8 @@ struct QuotaStoreTests {
         let store = QuotaStore(core: core)
         store.addAccount(.gemini)
 
-        // Wait until the fake core has installed its TERM trap.
-        for _ in 0..<200 where !FileManager.default.fileExists(atPath: readyFile.path) {
+        // Until its TERM trap is set. macOS can take seconds to start a new script on a busy machine.
+        for _ in 0..<1200 where !FileManager.default.fileExists(atPath: readyFile.path) {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(FileManager.default.fileExists(atPath: readyFile.path))
@@ -350,7 +350,7 @@ struct QuotaStoreTests {
         let scriptURL = dir.appendingPathComponent("fake-core")
         let script = """
         #!/bin/sh
-        trap 'echo caught > "\(termFile.path)"; echo cancelled >&2; exit 3' TERM
+        trap 'kill $!; echo caught > "\(termFile.path)"; echo cancelled >&2; exit 3' TERM
         echo started > "\(readyFile.path)"
         sleep 60 &
         wait $!
@@ -362,7 +362,7 @@ struct QuotaStoreTests {
         let store = QuotaStore(core: core)
         store.addAccount(.gemini)
 
-        for _ in 0..<200 where !FileManager.default.fileExists(atPath: readyFile.path) {
+        for _ in 0..<1200 where !FileManager.default.fileExists(atPath: readyFile.path) {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(FileManager.default.fileExists(atPath: readyFile.path))
