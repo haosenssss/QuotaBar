@@ -16,6 +16,14 @@ struct SourceCard: View {
         Self.sortedAccounts(accounts)
     }
 
+    private var singleBalanceAccount: Account? {
+        Self.isSingleRowBalanceCard(source: source, accounts: orderedAccounts) ? orderedAccounts.first : nil
+    }
+
+    nonisolated static func isSingleRowBalanceCard(source: Source, accounts: [Account]) -> Bool {
+        source.isBalanceOnly && accounts.count == 1 && accounts[0].windows.isEmpty
+    }
+
     nonisolated static func sortedAccounts(_ accounts: [Account]) -> [Account] {
         accounts.sorted { lhs, rhs in
             if lhs.isCurrent != rhs.isCurrent { return lhs.isCurrent }
@@ -29,11 +37,16 @@ struct SourceCard: View {
 
     nonisolated static func accountHeaderSuffix(for account: Account, now: Date) -> String? {
         var parts: [String] = []
-        if !account.windows.isEmpty, now.timeIntervalSince(account.readAt) >= 3_600 {
+        let hasData = !account.windows.isEmpty || account.balance != nil
+        if hasData, now.timeIntervalSince(account.readAt) >= 3_600 {
             parts.append(Strings.relativeAge(account.readAt, now: now))
         }
         if let error = account.lastError {
-            parts.append(error == .signedOut ? Strings.signedOutShort : Strings.couldNotRefresh)
+            if error == .signedOut {
+                parts.append(account.source.isKeySource ? Strings.keyNotAcceptedShort : Strings.signedOutShort)
+            } else {
+                parts.append(Strings.couldNotRefresh)
+            }
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -46,15 +59,18 @@ struct SourceCard: View {
                     .font(.poppins(11.5))
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 8)
-            }
-            ForEach(Array(orderedAccounts.enumerated()), id: \.element.id) { index, account in
-                if index > 0 {
-                    Rectangle()
-                        .fill(Theme.line)
-                        .frame(height: 1)
-                        .padding(.top, 11)
+            } else if let account = singleBalanceAccount {
+                if account.lastError != nil {
+                    accountHeaderView(account)
+                        .padding(.top, 6)
                 }
-                accountSection(account, showLabel: orderedAccounts.count > 1)
+            } else if source.isBalanceOnly {
+                ForEach(orderedAccounts) { account in
+                    balanceRow(account)
+                        .padding(.top, 8)
+                }
+            } else {
+                accountList
             }
         }
         .padding(.top, 11)
@@ -62,6 +78,19 @@ struct SourceCard: View {
         .padding(.bottom, 12)
         .background(Theme.card, in: .rect(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line, lineWidth: 1))
+    }
+
+    private var accountList: some View {
+        ForEach(Array(orderedAccounts.enumerated()), id: \.element.id) { index, account in
+            if index > 0 {
+                Rectangle()
+                    .fill(Theme.line)
+                    .frame(height: 1)
+                    .padding(.top, 11)
+            }
+            let showLabel = orderedAccounts.count > 1 || (source.isKeySource && account.lastError == .signedOut)
+            accountSection(account, showLabel: showLabel)
+        }
     }
 
     private var header: some View {
@@ -84,6 +113,10 @@ struct SourceCard: View {
                         .controlSize(.small)
                         .scaleEffect(0.55)
                         .frame(width: 12, height: 12)
+                } else if let balance = singleBalanceAccount?.balance {
+                    Text(balance)
+                        .font(.poppins(13, .semibold))
+                        .foregroundStyle(Theme.ink)
                 } else if let text = ageText {
                     Text(text)
                         .font(.poppins(11))
@@ -98,12 +131,26 @@ struct SourceCard: View {
         .onHover { isHoveringAge = $0 }
     }
 
-    private var noticeText: String? {
-        if status?.lastError == .notInstalled {
-            return Strings.notInstalled(source)
+    private func balanceRow(_ account: Account) -> some View {
+        HStack(spacing: 8) {
+            accountHeaderView(account)
+            if let balance = account.balance {
+                Text(balance)
+                    .font(.poppins(13, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize()
+            }
         }
-        if status?.lastError == .signedOut {
-            return Strings.signedOut(source)
+    }
+
+    private var noticeText: String? {
+        if !source.isKeySource {
+            if status?.lastError == .notInstalled {
+                return Strings.notInstalled(source)
+            }
+            if status?.lastError == .signedOut {
+                return Strings.signedOut(source)
+            }
         }
         if accounts.isEmpty {
             return Strings.noDataYet
@@ -121,10 +168,12 @@ struct SourceCard: View {
         }
         guard let timestamp else { return nil }
         let age = Strings.relativeAge(timestamp, now: now)
-        if let error = status?.lastError, error != .notInstalled, error != .signedOut {
-            return "\(age) · \(Strings.couldNotRefresh)"
+        let hasFailure = if source.isKeySource {
+            status?.lastError != nil
+        } else {
+            status?.lastError != nil && status?.lastError != .notInstalled && status?.lastError != .signedOut
         }
-        return age
+        return hasFailure ? "\(age) · \(Strings.couldNotRefresh)" : age
     }
 
     @ViewBuilder

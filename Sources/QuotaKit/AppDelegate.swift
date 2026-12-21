@@ -5,6 +5,7 @@ import SwiftUI
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let preferences = Preferences()
     private let core = ProcessCore()
+    private let addFlow = AddAccountFlow()
     private lazy var store = QuotaStore(
         core: core,
         stateDirectory: Self.defaultStateDirectory(),
@@ -15,7 +16,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tickTask: Task<Void, Never>?
     private var terminationSignal: (any DispatchSourceSignal)?
     private lazy var settingsWindow = makeWindow(
-        SettingsView(preferences: preferences, store: store) { [weak self] in
+        SettingsView(preferences: preferences, store: store, addFlow: addFlow) { [weak self] in
             self?.applyAppearance()
         }
     )
@@ -31,10 +32,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(
             store: store,
             usageStore: usageStore,
-            preferences: preferences
-        ) { [weak self] in
-            self?.showSettings()
-        }
+            preferences: preferences,
+            openSettings: { [weak self] in
+                self?.showSettings(expandAddAccount: false)
+            },
+            openAddAccount: { [weak self] in
+                self?.showSettings(expandAddAccount: true)
+            }
+        )
         statusItem?.panel.appearance = preferences.appearance.nsAppearance
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -89,7 +94,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showSettings() {
+    private func showSettings(expandAddAccount: Bool) {
+        if expandAddAccount, !store.isAddingAccount {
+            store.clearAddAccountMessage()
+            addFlow.openSourceList()
+        }
         settingsWindow.title = Strings.settings
         applyAppearance()
         NSApplication.shared.activate()

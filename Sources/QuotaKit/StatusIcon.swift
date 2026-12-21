@@ -20,7 +20,7 @@ enum StatusIcon {
 
     private static func primaryFractions(in snapshot: Snapshot, now: Date) -> (fiveHour: Double?, weekly: Double?) {
         guard let account = snapshot.accounts
-            .filter(\.isActive)
+            .filter({ $0.isActive && !$0.windows.isEmpty })
             .max(by: { $0.changedAt < $1.changedAt }) else {
             return (nil, nil)
         }

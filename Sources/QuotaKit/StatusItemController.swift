@@ -8,6 +8,7 @@ final class StatusItemController: NSObject {
     private let usageStore: UsageStore
     private let preferences: Preferences
     private let openSettings: () -> Void
+    private let openAddAccount: () -> Void
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let panel = HoverPanel()
     private let badge = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 6))
@@ -21,12 +22,14 @@ final class StatusItemController: NSObject {
         store: QuotaStore,
         usageStore: UsageStore,
         preferences: Preferences,
-        openSettings: @escaping () -> Void
+        openSettings: @escaping () -> Void,
+        openAddAccount: @escaping () -> Void = {}
     ) {
         self.store = store
         self.usageStore = usageStore
         self.preferences = preferences
         self.openSettings = openSettings
+        self.openAddAccount = openAddAccount
         super.init()
         panel.onCancel = { [weak self] in self?.handle(.dismissed) }
         setUpButton()
@@ -151,7 +154,7 @@ final class StatusItemController: NSObject {
             onToggleOtherModels: { [weak self] in self?.preferences.showsOtherModels = $0 },
             onAddAccount: { [weak self] in
                 self?.handle(.dismissed)
-                self?.openSettings()
+                self?.openAddAccount()
             },
             onOpenSettings: { [weak self] in
                 self?.handle(.dismissed)

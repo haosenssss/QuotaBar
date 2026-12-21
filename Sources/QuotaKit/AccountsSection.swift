@@ -2,28 +2,42 @@ import SwiftUI
 
 struct AccountsSection: View {
     let store: QuotaStore
+    @Bindable var addFlow: AddAccountFlow
+    var initialKeyInput = ""
 
     @State private var pendingRemoval: Account?
     @State private var hoveredButtonID: String?
 
-    private var geminiAccounts: [Account] {
-        SourceCard.sortedAccounts(store.snapshot.accounts.filter { $0.source == .gemini })
+    private var groupedAccounts: [(source: Source, accounts: [Account])] {
+        Source.allCases.compactMap { source in
+            let list = SourceCard.sortedAccounts(store.snapshot.accounts.filter { $0.source == source })
+            return list.isEmpty ? nil : (source, list)
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(Strings.geminiAccounts)
+            Text(Strings.accounts)
                 .font(.poppins(12.5, .medium))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 12)
                 .padding(.bottom, 6)
 
-            ForEach(geminiAccounts) { account in
-                accountRow(account)
+            ForEach(Array(groupedAccounts.enumerated()), id: \.element.source) { index, group in
+                sourceGroup(group.source, accounts: group.accounts)
+                    .padding(.top, index == 0 ? 2 : 10)
             }
 
-            addAccountRow
-                .padding(.top, geminiAccounts.isEmpty ? 4 : 8)
+            if let removeError = store.removeAccountMessage {
+                Text(removeError)
+                    .font(.poppins(11))
+                    .foregroundStyle(Theme.lowText)
+                    .padding(.top, 6)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            AddAccountView(store: store, flow: addFlow, initialKeyInput: initialKeyInput)
+                .padding(.top, groupedAccounts.isEmpty ? 4 : 10)
                 .padding(.bottom, 12)
         }
         .padding(.horizontal, 16)
@@ -48,7 +62,7 @@ struct AccountsSection: View {
                 pendingRemoval = nil
             }
         } message: {
-            Text(Strings.removeAccountMessage)
+            Text(pendingRemovalMessage)
         }
     }
 
@@ -57,8 +71,31 @@ struct AccountsSection: View {
         return Strings.removeAccountTitle(address)
     }
 
+    private var pendingRemovalMessage: String {
+        if pendingRemoval?.source.isKeySource == true {
+            return Strings.removeKeyMessage
+        }
+        return Strings.removeAccountMessage
+    }
+
     private func displayName(_ account: Account) -> String {
         account.label.flatMap { $0.isEmpty ? nil : $0 } ?? Strings.currentAccount
+    }
+
+    private func sourceGroup(_ source: Source, accounts: [Account]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                SourceIcon(source: source)
+                Text(Strings.sourceName(source))
+                    .font(.poppins(11.5, .semibold))
+                    .foregroundStyle(Theme.muted)
+            }
+            .padding(.bottom, 2)
+
+            ForEach(accounts) { account in
+                accountRow(account)
+            }
+        }
     }
 
     private func accountRow(_ account: Account) -> some View {
@@ -73,13 +110,13 @@ struct AccountsSection: View {
             Spacer(minLength: 8)
             accountControls(account, address: address, isRemoving: isRemoving)
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 32)
+        .padding(.vertical, 3)
+        .frame(minHeight: 28)
     }
 
     @ViewBuilder
     private func accountControls(_ account: Account, address: String, isRemoving: Bool) -> some View {
-        if account.isManaged {
+        if account.source.isKeySource || account.isManaged {
             actionButton(
                 id: "remove-\(account.id)",
                 title: Strings.remove,
@@ -89,7 +126,7 @@ struct AccountsSection: View {
                 pendingRemoval = account
             }
         } else if account.isCurrent {
-            Text(Strings.signedInWithAgy)
+            Text(account.source == .claude ? Strings.signedInWithClaude : Strings.signedInWithAgy)
                 .font(.poppins(11.5))
                 .foregroundStyle(Theme.muted)
                 .fixedSize()
@@ -101,6 +138,8 @@ struct AccountsSection: View {
                     accessibilityLabel: Strings.signInAccount(address),
                     disabled: store.isAddingAccount || isRemoving
                 ) {
+                    // Shows the progress, the cancel button and any error of the sign-in.
+                    addFlow.select(.gemini)
                     store.addAccount(.gemini)
                 }
                 actionButton(
@@ -112,54 +151,6 @@ struct AccountsSection: View {
                     store.removeAccount(id: account.id)
                 }
             }
-        }
-    }
-
-    private var addAccountRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                if store.isAddingAccount {
-                    actionButton(
-                        id: "cancel-add",
-                        title: Strings.cancel,
-                        accessibilityLabel: Strings.cancelSignInAccessibility,
-                        disabled: false
-                    ) {
-                        store.cancelAddAccount()
-                    }
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.65)
-                            .frame(width: 12, height: 12)
-                        Text(Strings.finishSigningIn)
-                            .font(.poppins(11.5))
-                            .foregroundStyle(Theme.muted)
-                    }
-                } else {
-                    actionButton(
-                        id: "add-account",
-                        title: Strings.addAccount,
-                        accessibilityLabel: Strings.addAccountAccessibility,
-                        disabled: false
-                    ) {
-                        store.addAccount(.gemini)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-
-            if let message = store.addAccountMessage {
-                Text(message)
-                    .font(.poppins(11))
-                    .foregroundStyle(Theme.lowText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Text(Strings.addAccountHint)
-                .font(.poppins(11))
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

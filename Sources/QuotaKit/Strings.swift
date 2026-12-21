@@ -13,22 +13,43 @@ enum Strings {
     static let noDataYet = "No data yet"
     static let couldNotRefresh = "couldn't refresh"
     static let signedOutShort = "signed out"
+    static let keyNotAcceptedShort = "key not accepted"
     static let addAccountPanelButton = "+ Add account"
-    static let addAccountAccessibility = "Add Gemini account"
+    static let addAccountAccessibility = "Add account"
 
-    static let geminiAccounts = "Gemini accounts"
+    static let accounts = "Accounts"
     static let signedInWithAgy = "Signed in with agy"
+    static let signedInWithClaude = "Signed in with claude"
     static let addAccount = "Add account"
+    static let add = "Add"
     static let signIn = "Sign in"
+    static let signInWithGoogle = "Sign in with Google"
+    static let getAKey = "Get a key"
+    static let miniMaxKeyHint = "Use your Token Plan subscription key."
     static let remove = "Remove"
     static let cancel = "Cancel"
+    static let back = "Back"
     static let cancelSignInAccessibility = "Cancel sign-in"
     static let finishSigningIn = "Finish signing in in your browser"
     static let addAccountHint = "Opens Google sign-in in your browser. Your current sign-in stays as it is."
     static let accountAlreadyHere = "That account is already here."
+    static let keyAlreadyHere = "That key is already here."
+    static let keyNotAccepted = "That key was not accepted."
+    static let noPlanToShow = "This key has no plan to show."
+    static let couldNotAddKey = "Could not add this key."
+    static let couldNotRemoveKey = "Could not remove this key."
     static let signInNotCompleted = "Sign-in was not completed."
     static let couldNotSignIn = "Could not sign in."
     static let removeAccountMessage = "Its sign-in on this Mac is deleted. Your account itself is not changed."
+    static let removeKeyMessage = "The key is deleted from this Mac's keychain."
+
+    static func pasteYourKey(_ source: Source) -> String {
+        "Paste your \(sourceName(source)) key"
+    }
+
+    static func couldNotReach(_ source: Source) -> String {
+        "Could not reach \(sourceName(source)). Check your connection."
+    }
 
     static func removeAccountTitle(_ address: String) -> String {
         "Remove \(address)?"
@@ -72,6 +93,12 @@ enum Strings {
         switch source {
         case .claude: "Claude"
         case .gemini: "Gemini"
+        case .kimi: "Kimi Code"
+        case .openCodeGo: "OpenCode Go"
+        case .glm: "GLM"
+        case .miniMax: "MiniMax"
+        case .deepSeek: "DeepSeek"
+        case .openRouter: "OpenRouter"
         }
     }
 
@@ -104,6 +131,7 @@ enum Strings {
         switch source {
         case .claude: "Claude Code is not installed"
         case .gemini: "agy is not installed"
+        default: "\(sourceName(source)) is not available"
         }
     }
 
@@ -111,6 +139,7 @@ enum Strings {
         switch source {
         case .claude: "Sign in with \"claude\""
         case .gemini: "Sign in with \"agy\""
+        default: keyNotAccepted
         }
     }
 

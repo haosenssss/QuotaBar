@@ -1,15 +1,25 @@
+import Darwin
 import Foundation
 
 public protocol QuotaCore: Sendable {
     func snapshot() async throws -> Snapshot
-    func refresh(_ source: Source) async throws -> Snapshot
+    func refresh(_ source: Source, keys: [KeyPayload]) async throws -> Snapshot
     func usage() async throws -> UsageReport
     func addAccount(_ source: Source) async throws -> Snapshot
+    func addKeyAccount(_ source: Source, payload: KeyPayload) async throws -> Snapshot
     func removeAccount(id: String) async throws -> Snapshot
     func terminateActiveProcesses()
 }
 
 public extension QuotaCore {
+    func refresh(_ source: Source) async throws -> Snapshot {
+        try await refresh(source, keys: [])
+    }
+
+    func addKeyAccount(_ source: Source, payload: KeyPayload) async throws -> Snapshot {
+        throw AccountAddError.failed
+    }
+
     func terminateActiveProcesses() {}
 }
 
@@ -17,6 +27,9 @@ public enum AccountAddError: String, Error, Equatable, Sendable {
     case alreadyAdded
     case cancelled
     case notInstalled
+    case rejected
+    case unreachable
+    case noPlan
     case failed
 }
 
@@ -42,8 +55,9 @@ public struct ProcessCore: QuotaCore {
         return try decode(Snapshot.self, from: data)
     }
 
-    public func refresh(_ source: Source) async throws -> Snapshot {
-        let data = try await run(arguments: ["refresh", source.rawValue])
+    public func refresh(_ source: Source, keys: [KeyPayload] = []) async throws -> Snapshot {
+        let stdinData = source.isKeySource ? try JSONEncoder().encode(keys) : nil
+        let data = try await run(arguments: ["refresh", source.rawValue], stdin: stdinData)
         return try decode(Snapshot.self, from: data)
     }
 
@@ -53,8 +67,17 @@ public struct ProcessCore: QuotaCore {
     }
 
     public func addAccount(_ source: Source) async throws -> Snapshot {
+        try await runAccountAdd(arguments: ["account", "add", source.rawValue], stdin: nil)
+    }
+
+    public func addKeyAccount(_ source: Source, payload: KeyPayload) async throws -> Snapshot {
+        let stdinData = try JSONEncoder().encode(payload)
+        return try await runAccountAdd(arguments: ["account", "add", source.rawValue], stdin: stdinData)
+    }
+
+    private func runAccountAdd(arguments: [String], stdin: Data?) async throws -> Snapshot {
         do {
-            let data = try await run(arguments: ["account", "add", source.rawValue])
+            let data = try await run(arguments: arguments, stdin: stdin)
             return try decode(Snapshot.self, from: data)
         } catch let CoreClientError.nonZeroExit(code, message) where code == 3 {
             if let addError = AccountAddError(rawValue: message) {
@@ -94,7 +117,7 @@ public struct ProcessCore: QuotaCore {
         }
     }
 
-    private func run(arguments: [String]) async throws -> Data {
+    private func run(arguments: [String], stdin: Data? = nil) async throws -> Data {
         guard let url = resolveExecutableURL(),
               FileManager.default.isExecutableFile(atPath: url.path) else {
             throw CoreClientError.binaryNotFound
@@ -110,6 +133,7 @@ public struct ProcessCore: QuotaCore {
                             url: url,
                             arguments: arguments,
                             environment: env,
+                            stdin: stdin,
                             handle: handle,
                             active: active
                         )
@@ -128,6 +152,7 @@ public struct ProcessCore: QuotaCore {
         url: URL,
         arguments: [String],
         environment: [String: String],
+        stdin: Data?,
         handle: ProcessHandle,
         active: ActiveProcesses
     ) throws -> Data {
@@ -135,8 +160,8 @@ public struct ProcessCore: QuotaCore {
         process.executableURL = url
         process.arguments = arguments
         process.environment = environment
-        process.standardInput = FileHandle.nullDevice
 
+        let stdinPipe = attachStdin(to: process, hasInput: stdin != nil)
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
         process.standardOutput = stdoutPipe
@@ -146,8 +171,10 @@ public struct ProcessCore: QuotaCore {
         active.insert(process)
         defer { active.remove(process) }
 
-        // Drain stderr concurrently to avoid pipe buffer deadlocks.
         let group = DispatchGroup()
+        writeStdin(stdin, to: stdinPipe, in: group)
+
+        // Drain stderr concurrently to avoid pipe buffer deadlocks.
         let stderrBox = DataBox()
         group.enter()
         DispatchQueue.global(qos: .utility).async {
@@ -168,6 +195,29 @@ public struct ProcessCore: QuotaCore {
             throw CoreClientError.nonZeroExit(process.terminationStatus, message)
         }
         return stdoutData
+    }
+
+    private static func attachStdin(to process: Process, hasInput: Bool) -> Pipe? {
+        guard hasInput else {
+            process.standardInput = FileHandle.nullDevice
+            return nil
+        }
+        let pipe = Pipe()
+        // Prevent SIGPIPE if the child exits before reading stdin.
+        _ = fcntl(pipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        process.standardInput = pipe
+        return pipe
+    }
+
+    private static func writeStdin(_ data: Data?, to pipe: Pipe?, in group: DispatchGroup) {
+        guard let data, let pipe else { return }
+        try? pipe.fileHandleForReading.close()
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            try? pipe.fileHandleForWriting.write(contentsOf: data)
+            try? pipe.fileHandleForWriting.close()
+            group.leave()
+        }
     }
 }
 

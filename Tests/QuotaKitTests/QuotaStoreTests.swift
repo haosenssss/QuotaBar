@@ -6,6 +6,12 @@ private enum FakeError: Error {
     case boom
 }
 
+private struct EmptyKeyStore: KeyStoring {
+    func loadAll() throws -> [String: StoredKey] { [:] }
+    func save(_ entry: StoredKey, for id: String) throws {}
+    func delete(id: String) throws {}
+}
+
 private actor FakeQuotaCore: QuotaCore {
     var snapshotResult: Result<Snapshot, Error> = .success(.empty)
     var refreshResult: Result<Snapshot, Error> = .success(.empty)
@@ -61,7 +67,7 @@ private actor FakeQuotaCore: QuotaCore {
         return try snapshotResult.get()
     }
 
-    func refresh(_ source: Source) async throws -> Snapshot {
+    func refresh(_ source: Source, keys: [KeyPayload]) async throws -> Snapshot {
         refreshCount[source, default: 0] += 1
         if shouldSuspendRefresh {
             await withCheckedContinuation { continuation in
@@ -119,7 +125,7 @@ struct QuotaStoreTests {
         await core.setRefreshResult(.success(updated))
         await core.suspendNextRefresh()
 
-        let store = QuotaStore(core: core)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore())
         store.refresh(.claude)
         #expect(store.refreshing.contains(.claude))
 
@@ -154,7 +160,7 @@ struct QuotaStoreTests {
         let core = FakeQuotaCore()
         await core.setSnapshotResult(.success(initial))
 
-        let store = QuotaStore(core: core)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore())
         await store.load()
         #expect(store.snapshot == initial)
 
@@ -175,7 +181,7 @@ struct QuotaStoreTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let core = FakeQuotaCore()
-        let store = QuotaStore(core: core, stateDirectory: dir)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore(), stateDirectory: dir)
         defer { store.stopWatching() }
 
         let fileA = dir.appendingPathComponent("state.tmp")
@@ -194,7 +200,7 @@ struct QuotaStoreTests {
             .appendingPathComponent("quotabar-late-test-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let core = FakeQuotaCore()
-        let store = QuotaStore(core: core, stateDirectory: dir)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore(), stateDirectory: dir)
         defer { store.stopWatching() }
 
         // The core creates the directory on its first run.
@@ -210,7 +216,7 @@ struct QuotaStoreTests {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let core = FakeQuotaCore()
         await core.setRefreshResult(.failure(FakeError.boom))
-        let store = QuotaStore(core: core, now: { start })
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore(), now: { start })
 
         for seconds in [0, 30, 60, 270] {
             store.tick(now: start.addingTimeInterval(TimeInterval(seconds)))
@@ -229,7 +235,7 @@ struct QuotaStoreTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let core = FakeQuotaCore()
-        let store = QuotaStore(core: core, stateDirectory: dir)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore(), stateDirectory: dir)
         defer { store.stopWatching() }
 
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
@@ -260,7 +266,7 @@ struct QuotaStoreTests {
         await core.setAddAccountResult(.success(added))
         await core.suspendNextAdd()
 
-        let store = QuotaStore(core: core)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore())
         store.addAccount(.gemini)
         #expect(store.isAddingAccount == true)
 
@@ -280,7 +286,7 @@ struct QuotaStoreTests {
 
     @Test @MainActor func addAccountReportsErrors() async {
         let core = FakeQuotaCore()
-        let store = QuotaStore(core: core)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore())
 
         await core.setAddAccountResult(.failure(AccountAddError.alreadyAdded))
         store.addAccount(.gemini)
@@ -322,7 +328,7 @@ struct QuotaStoreTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
 
         let core = ProcessCore(executableURL: scriptURL)
-        let store = QuotaStore(core: core)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore())
         store.addAccount(.gemini)
 
         // Until its TERM trap is set. macOS can take seconds to start a new script on a busy machine.
@@ -359,7 +365,7 @@ struct QuotaStoreTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
 
         let core = ProcessCore(executableURL: scriptURL)
-        let store = QuotaStore(core: core)
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore())
         store.addAccount(.gemini)
 
         for _ in 0..<1200 where !FileManager.default.fileExists(atPath: readyFile.path) {

@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var preferences: Preferences
     let store: QuotaStore
+    var addFlow = AddAccountFlow()
+    var initialKeyInput = ""
     var onAppearanceChange: () -> Void = {}
 
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -29,7 +31,7 @@ struct SettingsView: View {
                 .controlSize(.small)
                 .accessibilityLabel(Strings.openAtLogin)
             }
-            AccountsSection(store: store)
+            AccountsSection(store: store, addFlow: addFlow, initialKeyInput: initialKeyInput)
             footer
         }
         .frame(width: 480)

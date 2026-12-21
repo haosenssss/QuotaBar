@@ -221,7 +221,7 @@ private actor FakeUsageCore: QuotaCore {
     }
 
     func snapshot() async throws -> Snapshot { .empty }
-    func refresh(_ source: Source) async throws -> Snapshot { .empty }
+    func refresh(_ source: Source, keys: [KeyPayload]) async throws -> Snapshot { .empty }
     func addAccount(_ source: Source) async throws -> Snapshot { .empty }
     func removeAccount(id: String) async throws -> Snapshot { .empty }
     func usage() async throws -> UsageReport {

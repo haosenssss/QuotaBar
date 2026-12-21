@@ -3,6 +3,12 @@ import Foundation
 public enum Source: String, Codable, Equatable, Hashable, CaseIterable, Sendable {
     case claude
     case gemini
+    case kimi
+    case openCodeGo
+    case glm
+    case miniMax
+    case deepSeek
+    case openRouter
 }
 
 public enum WindowKind: String, Codable, Equatable, Hashable, Sendable {
@@ -48,6 +54,8 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
     public let isCurrent: Bool
     public let isManaged: Bool
     public let lastError: SourceError?
+    public let balance: String?
+    public let region: String?
     public let windows: [Window]
 
     public var isActive: Bool {
@@ -63,6 +71,8 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
         isCurrent: Bool,
         isManaged: Bool = false,
         lastError: SourceError? = nil,
+        balance: String? = nil,
+        region: String? = nil,
         windows: [Window]
     ) {
         self.id = id
@@ -73,6 +83,8 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
         self.isCurrent = isCurrent
         self.isManaged = isManaged
         self.lastError = lastError
+        self.balance = balance
+        self.region = region
         self.windows = windows
     }
 
@@ -86,6 +98,8 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
         isCurrent = try container.decode(Bool.self, forKey: .isCurrent)
         isManaged = try container.decodeIfPresent(Bool.self, forKey: .isManaged) ?? false
         lastError = try container.decodeIfPresent(SourceError.self, forKey: .lastError)
+        balance = try container.decodeIfPresent(String.self, forKey: .balance)
+        region = try container.decodeIfPresent(String.self, forKey: .region)
         windows = try container.decode([Window].self, forKey: .windows)
     }
 }

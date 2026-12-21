@@ -174,19 +174,59 @@ struct RenderTests {
             ),
         ]
         let sample = Snapshot(schema: 1, accounts: accounts, sources: [])
-        let store = QuotaStore(core: StaticCore(snapshot: sample))
+        let store = QuotaStore(core: StaticCore(snapshot: sample), keyStore: EmptyRenderKeyStore())
         await store.load()
-        let prefs = Preferences()
+        try withDefaults { defaults in
+            let prefs = Preferences(defaults: defaults)
+            let lightData = try render(
+                SettingsView(preferences: prefs, store: store),
+                width: 480,
+                dark: false
+            )
+            let darkData = try render(
+                SettingsView(preferences: prefs, store: store),
+                width: 480,
+                dark: true
+            )
 
+            #expect(!lightData.isEmpty)
+            #expect(!darkData.isEmpty)
+
+            if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
+                let folder = URL(fileURLWithPath: dir)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try lightData.write(to: folder.appendingPathComponent("settings-light.png"))
+                try darkData.write(to: folder.appendingPathComponent("settings-dark.png"))
+            }
+        }
+    }
+
+    @Test func rendersKeySources() async throws {
+        let now = Self.fixedNow
+        let sample = allKeysSnapshot(now: now)
         let lightData = try render(
-            SettingsView(preferences: prefs, store: store),
-            width: 480,
+            PanelView(
+                snapshot: sample,
+                refreshing: [],
+                maxHeight: 1200,
+                fixedNow: now,
+                onRefresh: { _ in },
+                onOpenSettings: {}
+            ),
+            width: PanelView.width,
             dark: false
         )
         await Task.yield()
         let darkData = try render(
-            SettingsView(preferences: prefs, store: store),
-            width: 480,
+            PanelView(
+                snapshot: sample,
+                refreshing: [],
+                maxHeight: 1200,
+                fixedNow: now,
+                onRefresh: { _ in },
+                onOpenSettings: {}
+            ),
+            width: PanelView.width,
             dark: true
         )
 
@@ -196,9 +236,151 @@ struct RenderTests {
         if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
             let folder = URL(fileURLWithPath: dir)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try lightData.write(to: folder.appendingPathComponent("settings-light.png"))
-            try darkData.write(to: folder.appendingPathComponent("settings-dark.png"))
+            try lightData.write(to: folder.appendingPathComponent("keys-light.png"))
+            try darkData.write(to: folder.appendingPathComponent("keys-dark.png"))
         }
+    }
+
+    @Test func rendersAddAccountStates() async throws {
+        let now = Self.fixedNow
+        let existing = Snapshot(
+            schema: 1,
+            accounts: [
+                Account(
+                    id: "gemini:alex@example.com",
+                    source: .gemini,
+                    label: "alex@example.com",
+                    readAt: now.addingTimeInterval(-120),
+                    changedAt: now.addingTimeInterval(-120),
+                    isCurrent: true,
+                    windows: []
+                ),
+                Account(
+                    id: "kimi:11111111-1111-1111-1111-111111111111",
+                    source: .kimi,
+                    label: "Key \u{00B7}\u{00B7}\u{00B7}a3f2",
+                    readAt: now.addingTimeInterval(-480),
+                    changedAt: now.addingTimeInterval(-480),
+                    isCurrent: false,
+                    isManaged: true,
+                    windows: []
+                ),
+            ],
+            sources: []
+        )
+        let listStore = QuotaStore(core: StaticCore(snapshot: existing), keyStore: EmptyRenderKeyStore())
+        await listStore.load()
+
+        let errorStore = QuotaStore(core: StaticCore(snapshot: existing, addKeyError: .rejected), keyStore: EmptyRenderKeyStore())
+        await errorStore.load()
+        _ = await errorStore.addKeyAccount(.kimi, rawKey: "sk-kimi-invalid01")
+
+        try withDefaults { defaults in
+            let prefs = Preferences(defaults: defaults)
+            let addListData = try render(
+                SettingsView(
+                    preferences: prefs,
+                    store: listStore,
+                    addFlow: AddAccountFlow(isExpanded: true, selectedSource: nil)
+                ),
+                width: 480,
+                dark: false
+            )
+            let addKeyData = try render(
+                SettingsView(
+                    preferences: prefs,
+                    store: errorStore,
+                    addFlow: AddAccountFlow(isExpanded: true, selectedSource: .kimi),
+                    initialKeyInput: "sk-kimi-invalid01"
+                ),
+                width: 480,
+                dark: false
+            )
+
+            #expect(!addListData.isEmpty)
+            #expect(!addKeyData.isEmpty)
+
+            if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
+                let folder = URL(fileURLWithPath: dir)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try addListData.write(to: folder.appendingPathComponent("add-light.png"))
+                try addKeyData.write(to: folder.appendingPathComponent("add-key-light.png"))
+            }
+        }
+    }
+
+    private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
+        let name = "quotabar-render-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        try body(defaults)
+    }
+
+    private func allKeysSnapshot(now: Date) -> Snapshot {
+        let accounts: [Account] = [
+            Account(
+                id: "kimi:1", source: .kimi, label: "Key \u{00B7}\u{00B7}\u{00B7}a3f2",
+                readAt: now.addingTimeInterval(-480), changedAt: now.addingTimeInterval(-480),
+                isCurrent: false, isManaged: true, region: "cn",
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 27, resetsAt: now.addingTimeInterval(14_571)),
+                    Window(kind: .weekly, usedPercent: 34, resetsAt: now.addingTimeInterval(3 * 86_400 + 20 * 3_600)),
+                ]
+            ),
+            Account(
+                id: "kimi:2", source: .kimi, label: "Key \u{00B7}\u{00B7}\u{00B7}9c1e",
+                readAt: now.addingTimeInterval(-480), changedAt: now.addingTimeInterval(-480),
+                isCurrent: false, isManaged: true, lastError: .signedOut, region: "global",
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 0, resetsAt: nil),
+                    Window(kind: .weekly, usedPercent: 3, resetsAt: now.addingTimeInterval(6 * 86_400 + 2 * 3_600)),
+                ]
+            ),
+            Account(
+                id: "openCodeGo:1", source: .openCodeGo, label: "Key \u{00B7}\u{00B7}\u{00B7}4b10",
+                readAt: now.addingTimeInterval(-480), changedAt: now.addingTimeInterval(-480),
+                isCurrent: false, isManaged: true,
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 45, resetsAt: now.addingTimeInterval(10_099)),
+                    Window(kind: .weekly, usedPercent: 61, resetsAt: now.addingTimeInterval(2 * 86_400 + 14 * 3_600)),
+                    Window(kind: .monthly, usedPercent: 36, resetsAt: now.addingTimeInterval(11 * 86_400 + 5 * 3_600)),
+                ]
+            ),
+            Account(
+                id: "glm:1", source: .glm, label: "Key \u{00B7}\u{00B7}\u{00B7}7d22",
+                readAt: now.addingTimeInterval(-300), changedAt: now.addingTimeInterval(-300),
+                isCurrent: false, isManaged: true,
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 18, resetsAt: now.addingTimeInterval(7_200)),
+                    Window(kind: .weekly, usedPercent: 40, resetsAt: now.addingTimeInterval(4 * 86_400)),
+                ]
+            ),
+            Account(
+                id: "miniMax:1", source: .miniMax, label: "Key \u{00B7}\u{00B7}\u{00B7}8f91",
+                readAt: now.addingTimeInterval(-300), changedAt: now.addingTimeInterval(-300),
+                isCurrent: false, isManaged: true, region: "global",
+                windows: [
+                    Window(kind: .fiveHour, usedPercent: 78, resetsAt: now.addingTimeInterval(5_400)),
+                    Window(kind: .weekly, usedPercent: 25, resetsAt: now.addingTimeInterval(5 * 86_400)),
+                ]
+            ),
+            Account(
+                id: "deepSeek:1", source: .deepSeek, label: "Key \u{00B7}\u{00B7}\u{00B7}2e04",
+                readAt: now.addingTimeInterval(-180), changedAt: now.addingTimeInterval(-180),
+                isCurrent: false, isManaged: true, balance: "¥42.10", windows: []
+            ),
+            Account(
+                id: "openRouter:1", source: .openRouter, label: "Key \u{00B7}\u{00B7}\u{00B7}5a77",
+                readAt: now.addingTimeInterval(-180), changedAt: now.addingTimeInterval(-180),
+                isCurrent: false, isManaged: true, balance: "$37.66", windows: []
+            ),
+            Account(
+                id: "openRouter:2", source: .openRouter, label: "Key \u{00B7}\u{00B7}\u{00B7}c901",
+                readAt: now.addingTimeInterval(-180), changedAt: now.addingTimeInterval(-180),
+                isCurrent: false, isManaged: true, balance: "$12.00", windows: []
+            ),
+        ]
+        return Snapshot(schema: 1, accounts: sampleSnapshot(now: now).accounts + accounts, sources: sampleSnapshot(now: now).sources)
     }
 
     private func sampleUsageReport(today: Date, calendar: Calendar) -> UsageReport {
@@ -365,16 +547,28 @@ struct RenderTests {
     }
 }
 
+private struct EmptyRenderKeyStore: KeyStoring {
+    func loadAll() throws -> [String: StoredKey] { [:] }
+    func save(_ entry: StoredKey, for id: String) throws {}
+    func delete(id: String) throws {}
+}
+
 private struct StaticCore: QuotaCore {
     let snapshotValue: Snapshot
+    let addKeyError: AccountAddError?
 
-    init(snapshot: Snapshot) {
+    init(snapshot: Snapshot, addKeyError: AccountAddError? = nil) {
         self.snapshotValue = snapshot
+        self.addKeyError = addKeyError
     }
 
     func snapshot() async throws -> Snapshot { snapshotValue }
-    func refresh(_ source: Source) async throws -> Snapshot { snapshotValue }
+    func refresh(_ source: Source, keys: [KeyPayload]) async throws -> Snapshot { snapshotValue }
     func usage() async throws -> UsageReport { .empty }
     func addAccount(_ source: Source) async throws -> Snapshot { snapshotValue }
+    func addKeyAccount(_ source: Source, payload: KeyPayload) async throws -> Snapshot {
+        if let addKeyError { throw addKeyError }
+        return snapshotValue
+    }
     func removeAccount(id: String) async throws -> Snapshot { snapshotValue }
 }
