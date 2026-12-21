@@ -1,76 +1,78 @@
+<div align="center">
+
+<img src="docs/icon.png" width="104" alt="">
+
 # QuotaBar
 
-A macOS menu bar app that shows how much of your AI subscriptions is left, and when each limit resets.
+**See what is left of every AI subscription, and when it resets.**<br>
+Nine services, any number of accounts, one macOS menu bar panel.
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/quota-dark.png">
-    <img src="docs/quota-light.png" width="372" alt="Quota tab with Claude, Gemini, Kimi Code, OpenCode Go, GLM, MiniMax, DeepSeek and OpenRouter">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/usage-dark.png">
-    <img src="docs/usage-light.png" width="372" alt="Usage tab with a six-month heatmap and tokens per model">
-  </picture>
-</p>
+[**Download**](https://github.com/haosenssss/QuotaBar/releases/latest) &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [Build](#build)
 
-*Example data.*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.png">
+  <img src="docs/hero-light.png" width="860" alt="The Quota panel with remaining limits and countdowns, next to the Usage panel with a six-month heatmap. Example data.">
+</picture>
 
-## Sources
+<br><br>
 
-| Source | Shows | Sign in with |
-|---|---|---|
-| Claude Code | 5-hour, weekly | The `claude` CLI |
-| Gemini (Antigravity) | 5-hour, weekly | The `agy` CLI, several Google accounts |
-| Kimi Code | 5-hour, weekly, monthly | API key |
-| OpenCode Go | 5-hour, weekly, monthly | API key |
-| GLM (z.ai) | 5-hour, weekly | API key |
-| MiniMax | 5-hour, weekly | Token Plan subscription key |
-| DeepSeek, OpenRouter | Balance | API key |
+<table>
+  <tr>
+    <td align="center" width="280"><img src="docs/sources/claude.png" width="44" alt=""><br><b>Claude Code</b><br><sub>5-hour · weekly</sub><br><sub>Browser sign-in</sub></td>
+    <td align="center" width="280"><img src="docs/sources/codex.png" width="44" alt=""><br><b>Codex</b><br><sub>5-hour · weekly</sub><br><sub>Browser sign-in</sub></td>
+    <td align="center" width="280"><img src="docs/sources/gemini.png" width="44" alt=""><br><b>Gemini</b> (Antigravity)<br><sub>5-hour · weekly</sub><br><sub>Browser sign-in</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/sources/kimi.png" width="44" alt=""><br><b>Kimi Code</b><br><sub>5-hour · weekly · monthly</sub><br><sub>API key</sub></td>
+    <td align="center"><img src="docs/sources/openCodeGo.png" width="44" alt=""><br><b>OpenCode Go</b><br><sub>5-hour · weekly · monthly</sub><br><sub>API key</sub></td>
+    <td align="center"><img src="docs/sources/glm.png" width="44" alt=""><br><b>GLM</b><br><sub>5-hour · weekly</sub><br><sub>Z.ai API key</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/sources/miniMax.png" width="44" alt=""><br><b>MiniMax</b><br><sub>5-hour · weekly</sub><br><sub>Token Plan key</sub></td>
+    <td align="center"><img src="docs/sources/deepSeek.png" width="44" alt=""><br><b>DeepSeek</b><br><sub>Balance</sub><br><sub>API key</sub></td>
+    <td align="center"><img src="docs/sources/openRouter.png" width="44" alt=""><br><b>OpenRouter</b><br><sub>Balance</sub><br><sub>API key</sub></td>
+  </tr>
+</table>
 
-Every key source takes any number of keys.
+</div>
 
-## Use
+## At a glance
 
-- Hover the menu bar icon to look, click it to keep the panel open, click a card's age to refresh.
-- **Add account** in the panel adds a Google account or an API key.
-- The **Usage** tab counts tokens per day and model from the local logs of Claude Code, Codex, `agy`, Gemini CLI, OpenCode and pi. Nothing is uploaded.
-- By default quota is refreshed in the background every 5 to 30 minutes, depending on how recently you opened the panel. Settings can limit this to when the panel opens.
-
-## Privacy and security
-
-- QuotaBar never reads, stores or sends OAuth tokens. Claude and Gemini quota comes from their official CLIs.
-- Each extra Gemini account is signed in by `agy` in a folder of its own, so your existing sign-in is not touched.
-- API keys are stored only in the macOS keychain. They reach the query through standard input and its environment, never a file, an argument or a log.
-- API key sources are queried by a pinned, checksum-verified release of [ai-usagebar](https://github.com/akitaonrails/ai-usagebar). OpenCode Go is queried at its [documented usage address](https://opencode.ai/docs/go).
-- There is no telemetry and no server.
+- **Menu bar:** two bars for the 5-hour and weekly limits you used last, and a red dot when an account has less than 10% left.
+- **Panel:** hover to look, click to keep it open, click a card's age to refresh it.
+- **Accounts:** several per service, side by side. Adding one never touches the sign-in you already use.
+- **Usage:** six months of tokens per day and model, read from the local logs of Claude Code, Codex, `agy`, Gemini CLI, OpenCode and pi.
+- **Refresh:** every 5 to 30 minutes, slower the less you look, or only when you open the panel.
 
 ## Install
 
-1. Download the zip for your Mac from [Releases](https://github.com/haosenssss/QuotaBar/releases/latest): `arm64` for Apple silicon, `x86_64` for Intel. macOS 14 or later.
-2. Unzip it and move `QuotaBar.app` to Applications.
-3. Open it. The app is not notarized by Apple, so macOS blocks it once: choose **Open Anyway** in System Settings > Privacy & Security.
+1. [Download](https://github.com/haosenssss/QuotaBar/releases/latest) the zip for your Mac: `arm64` for Apple silicon, `x86_64` for Intel. macOS 14 or later.
+2. Move `QuotaBar.app` to Applications and open it. It is not notarized by Apple, so macOS blocks it once: choose **Open Anyway** in System Settings > Privacy & Security.
+3. Click **Add account** in the panel. Claude Code, Codex and Gemini need their official CLI: `claude`, `codex` or `agy`.
 
-After an update macOS may ask once more for access to your saved keys. Choose **Always Allow**.
+After an update, macOS may ask for access to your saved keys. Choose **Always Allow**.
 
-### Build it yourself
+## Privacy
 
-You need the Xcode Command Line Tools (Swift 6) and [Rust](https://rustup.rs) 1.88 or later.
+| Data | What happens to it |
+|:--|:--|
+| **Sign-ins** | The official CLIs sign in, renew and query. QuotaBar never reads a token. |
+| **API keys** | Stored only in the macOS keychain. Never written to a file, an argument or a log. |
+| **Queries** | Go from your Mac straight to each service, through a pinned and checksum-verified [ai-usagebar](https://github.com/akitaonrails/ai-usagebar), or OpenCode's [documented address](https://opencode.ai/docs/go). |
+| **Telemetry** | None. There is no server. |
+
+## Build
+
+Needs the Xcode Command Line Tools (Swift 6) and [Rust](https://rustup.rs) 1.88 or later. Installs into `/Applications`.
 
 ```bash
-git clone https://github.com/haosenssss/QuotaBar.git
-cd QuotaBar
-./build.sh
+git clone https://github.com/haosenssss/QuotaBar.git && cd QuotaBar && ./build.sh
 ```
 
-This installs `QuotaBar.app` into `/Applications`, replacing an older copy.
-
-## Develop
-
-- `Sources/QuotaKit`: the SwiftUI app. `core`: a small Rust program that queries, merges and stores the readings, then exits.
-- `swift test` and `cargo test --manifest-path core/Cargo.toml` run the tests. They use fake CLIs and made-up keys and contact no service.
+`Sources/QuotaKit` is the SwiftUI app. `core` is a small Rust program that queries, merges and stores the readings, then exits. `swift test` and `cargo test --manifest-path core/Cargo.toml` use fake CLIs and contact no service.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled Poppins and Lora fonts are under the SIL Open Font License (`Fonts/OFL.txt`, `Fonts/OFL-Lora.txt`). The bundled ai-usagebar is MIT licensed (`Licenses/ai-usagebar.txt`).
+[MIT](LICENSE). Bundled: Poppins and Lora (SIL Open Font License), ai-usagebar (MIT). Logos from [Simple Icons](https://simpleicons.org) (CC0).
 
-QuotaBar is an independent project, not affiliated with or endorsed by any of the services above. Their names and logos belong to their owners and are used only to identify them.
+QuotaBar is independent and not endorsed by any service above. Names and logos belong to their owners.
