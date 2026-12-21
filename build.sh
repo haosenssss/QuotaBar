@@ -3,6 +3,25 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# The query engine for API key sources: a pinned release, checked before every build.
+engine_version="1.62.0"
+case "$(uname -m)" in
+  arm64) engine_arch=aarch64; engine_sha=035d619bc7c552ef9e3c8acd78db16d57f25d8fff2e0570fc9882e3bbabf9547 ;;
+  x86_64) engine_arch=x86_64; engine_sha=4b40e4c3bd05f4cf31d44b7ffcf40a06250683a95218c09b567d10ed6dae7294 ;;
+  *) echo "Unsupported processor: $(uname -m)" >&2; exit 1 ;;
+esac
+engine=".engine/ai-usagebar-$engine_version-$engine_arch"
+if [ ! -f "$engine" ]; then
+  mkdir -p .engine
+  curl -fsSL -o "$engine.part" \
+    "https://github.com/akitaonrails/ai-usagebar/releases/download/v$engine_version/ai-usagebar-macos-$engine_arch"
+  mv "$engine.part" "$engine"
+fi
+if ! echo "$engine_sha  $engine" | shasum -a 256 --check --status; then
+  echo "Checksum mismatch: $engine. Delete it and build again." >&2
+  exit 1
+fi
+
 cargo build --manifest-path core/Cargo.toml --release
 swift build -c release
 
@@ -17,6 +36,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 cp "$app_bin" "$app/Contents/MacOS/QuotaBar"
 cp "$core_bin" "$app/Contents/MacOS/quotabar-core"
+cp "$engine" "$app/Contents/MacOS/ai-usagebar"
+chmod 755 "$app/Contents/MacOS/ai-usagebar"
+cp -R Licenses "$app/Contents/Resources/"
 /usr/bin/strip -S -x "$app/Contents/MacOS/QuotaBar"
 /usr/bin/strip -S -x "$app/Contents/MacOS/quotabar-core"
 cp -R Fonts "$app/Contents/Resources/"
@@ -36,8 +58,9 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 
-# Sign nested executable before the app bundle; fall back to ad hoc if no identity exists.
+# Sign nested executables before the app bundle; fall back to ad hoc if no identity exists.
 identity=$(security find-identity -v -p codesigning | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
+codesign --force --sign "${identity:--}" "$app/Contents/MacOS/ai-usagebar"
 codesign --force --sign "${identity:--}" "$app/Contents/MacOS/quotabar-core"
 codesign --force --sign "${identity:--}" "$app"
 codesign --verify --strict "$app"
