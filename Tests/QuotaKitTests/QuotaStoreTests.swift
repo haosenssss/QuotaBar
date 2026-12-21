@@ -9,10 +9,16 @@ private enum FakeError: Error {
 private actor FakeQuotaCore: QuotaCore {
     var snapshotResult: Result<Snapshot, Error> = .success(.empty)
     var refreshResult: Result<Snapshot, Error> = .success(.empty)
+    var addAccountResult: Result<Snapshot, Error> = .success(.empty)
+    var removeAccountResult: Result<Snapshot, Error> = .success(.empty)
     var refreshCount: [Source: Int] = [:]
+    var addAccountCount: [Source: Int] = [:]
+    var removedIDs: [String] = []
     var snapshotCount = 0
     private var refreshGate: CheckedContinuation<Void, Never>?
     private var shouldSuspendRefresh = false
+    private var addGate: CheckedContinuation<Void, Never>?
+    private var shouldSuspendAdd = false
 
     func setSnapshotResult(_ result: Result<Snapshot, Error>) {
         snapshotResult = result
@@ -20,6 +26,14 @@ private actor FakeQuotaCore: QuotaCore {
 
     func setRefreshResult(_ result: Result<Snapshot, Error>) {
         refreshResult = result
+    }
+
+    func setAddAccountResult(_ result: Result<Snapshot, Error>) {
+        addAccountResult = result
+    }
+
+    func setRemoveAccountResult(_ result: Result<Snapshot, Error>) {
+        removeAccountResult = result
     }
 
     func suspendNextRefresh() {
@@ -30,6 +44,16 @@ private actor FakeQuotaCore: QuotaCore {
         refreshGate?.resume()
         refreshGate = nil
         shouldSuspendRefresh = false
+    }
+
+    func suspendNextAdd() {
+        shouldSuspendAdd = true
+    }
+
+    func releaseAdd() {
+        addGate?.resume()
+        addGate = nil
+        shouldSuspendAdd = false
     }
 
     func snapshot() async throws -> Snapshot {
@@ -49,6 +73,21 @@ private actor FakeQuotaCore: QuotaCore {
 
     func usage() async throws -> UsageReport {
         .empty
+    }
+
+    func addAccount(_ source: Source) async throws -> Snapshot {
+        addAccountCount[source, default: 0] += 1
+        if shouldSuspendAdd {
+            await withCheckedContinuation { continuation in
+                addGate = continuation
+            }
+        }
+        return try addAccountResult.get()
+    }
+
+    func removeAccount(id: String) async throws -> Snapshot {
+        removedIDs.append(id)
+        return try removeAccountResult.get()
     }
 }
 
@@ -192,5 +231,139 @@ struct QuotaStoreTests {
 
         try await Task.sleep(for: .milliseconds(600))
         #expect(await core.snapshotCount == 0)
+    }
+
+    @Test @MainActor func addAccountReplacesTheSnapshot() async {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let added = Snapshot(
+            schema: 1,
+            accounts: [
+                Account(
+                    id: "gemini:work@example.com",
+                    source: .gemini,
+                    label: "work@example.com",
+                    readAt: now,
+                    changedAt: now,
+                    isCurrent: false,
+                    isManaged: true,
+                    windows: []
+                ),
+            ],
+            sources: []
+        )
+        let core = FakeQuotaCore()
+        await core.setAddAccountResult(.success(added))
+        await core.suspendNextAdd()
+
+        let store = QuotaStore(core: core)
+        store.addAccount(.gemini)
+        #expect(store.isAddingAccount == true)
+
+        // Second sign-in while running is ignored.
+        store.addAccount(.gemini)
+        for _ in 0..<50 where await core.addAccountCount[.gemini, default: 0] == 0 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        await core.releaseAdd()
+        await store.waitForAddAccount()
+
+        #expect(store.isAddingAccount == false)
+        #expect(store.addAccountMessage == nil)
+        #expect(store.snapshot == added)
+        #expect(await core.addAccountCount[.gemini] == 1)
+    }
+
+    @Test @MainActor func addAccountReportsErrors() async {
+        let core = FakeQuotaCore()
+        let store = QuotaStore(core: core)
+
+        await core.setAddAccountResult(.failure(AccountAddError.alreadyAdded))
+        store.addAccount(.gemini)
+        await store.waitForAddAccount()
+        #expect(store.addAccountMessage == "That account is already here.")
+
+        await core.setAddAccountResult(.failure(AccountAddError.cancelled))
+        store.addAccount(.gemini)
+        await store.waitForAddAccount()
+        #expect(store.addAccountMessage == "Sign-in was not completed.")
+
+        await core.setAddAccountResult(.failure(AccountAddError.failed))
+        store.addAccount(.gemini)
+        await store.waitForAddAccount()
+        #expect(store.addAccountMessage == "Could not sign in.")
+    }
+
+    @Test @MainActor func cancellingSignInStopsTheCore() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quotabar-cancel-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let readyFile = dir.appendingPathComponent("ready")
+        let termFile = dir.appendingPathComponent("term")
+        let scriptURL = dir.appendingPathComponent("fake-core")
+        let script = """
+        #!/bin/sh
+        if [ "$1" = "account" ] && [ "$2" = "add" ] && [ "$3" = "gemini" ]; then
+          trap 'echo caught > "\(termFile.path)"; echo cancelled >&2; exit 3' TERM
+          echo started > "\(readyFile.path)"
+          sleep 60 &
+          wait $!
+          exit 0
+        fi
+        exit 2
+        """
+        try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+
+        let core = ProcessCore(executableURL: scriptURL)
+        let store = QuotaStore(core: core)
+        store.addAccount(.gemini)
+
+        // Wait until the fake core has installed its TERM trap.
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: readyFile.path) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(FileManager.default.fileExists(atPath: readyFile.path))
+
+        store.cancelAddAccount()
+        await store.waitForAddAccount()
+
+        #expect(store.isAddingAccount == false)
+        #expect(store.addAccountMessage == nil)
+        #expect(FileManager.default.fileExists(atPath: termFile.path))
+    }
+
+    @Test @MainActor func quittingStopsRunningSignIn() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quotabar-quit-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let readyFile = dir.appendingPathComponent("ready")
+        let termFile = dir.appendingPathComponent("term")
+        let scriptURL = dir.appendingPathComponent("fake-core")
+        let script = """
+        #!/bin/sh
+        trap 'echo caught > "\(termFile.path)"; echo cancelled >&2; exit 3' TERM
+        echo started > "\(readyFile.path)"
+        sleep 60 &
+        wait $!
+        """
+        try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+
+        let core = ProcessCore(executableURL: scriptURL)
+        let store = QuotaStore(core: core)
+        store.addAccount(.gemini)
+
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: readyFile.path) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(FileManager.default.fileExists(atPath: readyFile.path))
+
+        store.cancelSignInAndWait()
+        #expect(FileManager.default.fileExists(atPath: termFile.path))
+        await store.waitForAddAccount()
     }
 }

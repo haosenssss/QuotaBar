@@ -46,7 +46,13 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
     public let readAt: Date
     public let changedAt: Date
     public let isCurrent: Bool
+    public let isManaged: Bool
+    public let lastError: SourceError?
     public let windows: [Window]
+
+    public var isActive: Bool {
+        isCurrent || isManaged
+    }
 
     public init(
         id: String,
@@ -55,6 +61,8 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
         readAt: Date,
         changedAt: Date,
         isCurrent: Bool,
+        isManaged: Bool = false,
+        lastError: SourceError? = nil,
         windows: [Window]
     ) {
         self.id = id
@@ -63,7 +71,22 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
         self.readAt = readAt
         self.changedAt = changedAt
         self.isCurrent = isCurrent
+        self.isManaged = isManaged
+        self.lastError = lastError
         self.windows = windows
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        source = try container.decode(Source.self, forKey: .source)
+        label = try container.decodeIfPresent(String.self, forKey: .label)
+        readAt = try container.decode(Date.self, forKey: .readAt)
+        changedAt = try container.decode(Date.self, forKey: .changedAt)
+        isCurrent = try container.decode(Bool.self, forKey: .isCurrent)
+        isManaged = try container.decodeIfPresent(Bool.self, forKey: .isManaged) ?? false
+        lastError = try container.decodeIfPresent(SourceError.self, forKey: .lastError)
+        windows = try container.decode([Window].self, forKey: .windows)
     }
 }
 

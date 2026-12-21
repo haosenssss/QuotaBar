@@ -16,13 +16,13 @@ enum StatusIcon {
 
     static func hasCriticalAccount(in snapshot: Snapshot, now: Date) -> Bool {
         snapshot.accounts.contains { account in
-            account.isCurrent && account.windows.contains { WindowDisplay($0, now: now).level == .critical }
+            account.isActive && account.windows.contains { WindowDisplay($0, now: now).level == .critical }
         }
     }
 
     static func accessibilitySummary(for snapshot: Snapshot, now: Date) -> String {
         let lowCount = snapshot.accounts.filter { account in
-            account.isCurrent && account.windows.contains { WindowDisplay($0, now: now).level == .critical }
+            account.isActive && account.windows.contains { WindowDisplay($0, now: now).level == .critical }
         }.count
         if lowCount > 0 {
             return "\(Strings.appName), \(Strings.accountsLow(lowCount))"
@@ -32,7 +32,7 @@ enum StatusIcon {
 
     private static func primaryFractions(in snapshot: Snapshot, now: Date) -> (fiveHour: Double?, weekly: Double?) {
         guard let account = snapshot.accounts
-            .filter(\.isCurrent)
+            .filter(\.isActive)
             .max(by: { $0.changedAt < $1.changedAt }) else {
             return (nil, nil)
         }

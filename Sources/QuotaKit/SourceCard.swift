@@ -11,10 +11,29 @@ struct SourceCard: View {
     @State private var isHoveringAge = false
 
     private var orderedAccounts: [Account] {
+        Self.sortedAccounts(accounts)
+    }
+
+    nonisolated static func sortedAccounts(_ accounts: [Account]) -> [Account] {
         accounts.sorted { lhs, rhs in
             if lhs.isCurrent != rhs.isCurrent { return lhs.isCurrent }
-            return lhs.readAt > rhs.readAt
+            let lhsKey = lhs.label.flatMap { $0.isEmpty ? nil : $0 } ?? lhs.id
+            let rhsKey = rhs.label.flatMap { $0.isEmpty ? nil : $0 } ?? rhs.id
+            let cmp = lhsKey.localizedCaseInsensitiveCompare(rhsKey)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.id < rhs.id
         }
+    }
+
+    nonisolated static func accountHeaderSuffix(for account: Account, now: Date) -> String? {
+        var parts: [String] = []
+        if !account.windows.isEmpty, now.timeIntervalSince(account.readAt) >= 3_600 {
+            parts.append(Strings.relativeAge(account.readAt, now: now))
+        }
+        if let error = account.lastError {
+            parts.append(error == .signedOut ? Strings.signedOutShort : Strings.couldNotRefresh)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var body: some View {
@@ -73,6 +92,7 @@ struct SourceCard: View {
         }
         .buttonStyle(.plain)
         .help(Strings.refreshHelp)
+        .accessibilityLabel(Strings.refreshSource(source))
         .onHover { isHoveringAge = $0 }
     }
 
@@ -90,7 +110,7 @@ struct SourceCard: View {
     }
 
     private var ageText: String? {
-        let accountDate = orderedAccounts.first?.readAt
+        let accountDate = orderedAccounts.map(\.readAt).max()
         let timestamp: Date? = switch (accountDate, status?.lastSuccessAt) {
         case let (a?, b?): max(a, b)
         case let (a?, nil): a
@@ -108,36 +128,51 @@ struct SourceCard: View {
     @ViewBuilder
     private func accountSection(_ account: Account, showLabel: Bool) -> some View {
         if showLabel {
-            Text(accountHeader(account))
-                .font(.poppins(11))
-                .foregroundStyle(Theme.muted)
-                .frame(height: 14, alignment: .leading)
+            accountHeaderView(account)
                 .padding(.top, 9)
         }
-        let primary = primaryWindows(for: account)
-        ForEach(Array(primary.enumerated()), id: \.offset) { index, window in
-            QuotaRow(window: window, now: now)
-                .padding(.top, index == 0 && showLabel ? 4 : 8)
-        }
-        ForEach(secondaryGroups(for: account), id: \.title) { group in
-            Text(group.title)
-                .font(.poppins(10.5))
+        if account.windows.isEmpty {
+            Text(Strings.noDataYet)
+                .font(.poppins(11.5))
                 .foregroundStyle(Theme.muted)
-                .frame(height: 14, alignment: .leading)
-                .padding(.top, 9)
-            ForEach(Array(group.windows.enumerated()), id: \.offset) { index, window in
+                .padding(.top, showLabel ? 4 : 8)
+        } else {
+            let primary = primaryWindows(for: account)
+            ForEach(Array(primary.enumerated()), id: \.offset) { index, window in
                 QuotaRow(window: window, now: now)
-                    .padding(.top, index == 0 ? 3 : 8)
+                    .padding(.top, index == 0 && showLabel ? 4 : 8)
+            }
+            ForEach(secondaryGroups(for: account), id: \.title) { group in
+                Text(group.title)
+                    .font(.poppins(10.5))
+                    .foregroundStyle(Theme.muted)
+                    .frame(height: 14, alignment: .leading)
+                    .padding(.top, 9)
+                ForEach(Array(group.windows.enumerated()), id: \.offset) { index, window in
+                    QuotaRow(window: window, now: now)
+                        .padding(.top, index == 0 ? 3 : 8)
+                }
             }
         }
     }
 
-    private func accountHeader(_ account: Account) -> String {
+    private func accountHeaderView(_ account: Account) -> some View {
         let name = account.label.flatMap { $0.isEmpty ? nil : $0 } ?? Strings.currentAccount
-        if account.isCurrent {
-            return name
+        let suffix = Self.accountHeaderSuffix(for: account, now: now)
+        return HStack(spacing: 0) {
+            Text(name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let suffix {
+                Text(" · \(suffix)")
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            Spacer(minLength: 0)
         }
-        return "\(name) · \(Strings.relativeAge(account.readAt, now: now))"
+        .font(.poppins(11))
+        .foregroundStyle(Theme.muted)
+        .frame(height: 14, alignment: .leading)
     }
 
     private func primaryWindows(for account: Account) -> [Window] {

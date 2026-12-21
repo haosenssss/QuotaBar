@@ -15,11 +15,13 @@ struct PanelView: View {
     private let fixedNow: Date?
     private let onRefresh: (Source) -> Void
     private let onSelectTab: (PanelTab) -> Void
+    private let onAddAccount: () -> Void
     private let onOpenSettings: () -> Void
     private let onHeightChange: (CGFloat) -> Void
 
     @State private var activeTab: PanelTab
     @State private var listHeight: CGFloat = 0
+    @State private var isHoveringAdd = false
     @State private var isHoveringSettings = false
 
     init(
@@ -28,6 +30,7 @@ struct PanelView: View {
         selectedTab: PanelTab,
         maxHeight: CGFloat,
         onSelectTab: @escaping (PanelTab) -> Void = { _ in },
+        onAddAccount: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
@@ -42,6 +45,7 @@ struct PanelView: View {
         self.fixedNow = nil
         self.onRefresh = { store.refresh($0) }
         self.onSelectTab = onSelectTab
+        self.onAddAccount = onAddAccount
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
         _activeTab = State(initialValue: selectedTab)
@@ -57,6 +61,7 @@ struct PanelView: View {
         usageFailed: Bool = false,
         usageCalendar: Calendar = UsageSummary.localCalendar,
         onRefresh: @escaping (Source) -> Void,
+        onAddAccount: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
@@ -71,6 +76,7 @@ struct PanelView: View {
         self.fixedNow = fixedNow
         self.onRefresh = onRefresh
         self.onSelectTab = { _ in }
+        self.onAddAccount = onAddAccount
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
         _activeTab = State(initialValue: selectedTab)
@@ -123,7 +129,7 @@ struct PanelView: View {
         if activeTab == .usage {
             return (Strings.readFromThisMac, false)
         }
-        let lowCount = lowCurrentAccountCount(in: snapshot, now: now)
+        let lowCount = Self.lowActiveAccountCount(in: snapshot, now: now)
         if lowCount > 0 {
             return (Strings.accountsLow(lowCount), true)
         }
@@ -179,6 +185,18 @@ struct PanelView: View {
 
     private var footer: some View {
         HStack {
+            Button(action: onAddAccount) {
+                Text(Strings.addAccountPanelButton)
+                    .font(.poppins(12, .medium))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(isHoveringAdd ? Theme.track : .clear, in: .rect(cornerRadius: 6))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Strings.addAccountAccessibility)
+            .onHover { isHoveringAdd = $0 }
             Spacer()
             Button(action: onOpenSettings) {
                 Text(Strings.settings)
@@ -190,6 +208,7 @@ struct PanelView: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Strings.settings)
             .onHover { isHoveringSettings = $0 }
         }
         .padding(.top, 8)
@@ -197,9 +216,9 @@ struct PanelView: View {
         .padding(.bottom, 10)
     }
 
-    private func lowCurrentAccountCount(in snapshot: Snapshot, now: Date) -> Int {
+    nonisolated static func lowActiveAccountCount(in snapshot: Snapshot, now: Date) -> Int {
         snapshot.accounts.filter { account in
-            guard account.isCurrent else { return false }
+            guard account.isActive else { return false }
             return account.windows.contains { WindowDisplay($0, now: now).level == .critical }
         }.count
     }

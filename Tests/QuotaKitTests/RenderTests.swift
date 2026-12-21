@@ -140,6 +140,68 @@ struct RenderTests {
         }
     }
 
+    @Test func rendersSettings() async throws {
+        let now = Self.fixedNow
+        let accounts = [
+            Account(
+                id: "gemini:alex@example.com",
+                source: .gemini,
+                label: "alex@example.com",
+                readAt: now.addingTimeInterval(-120),
+                changedAt: now.addingTimeInterval(-120),
+                isCurrent: true,
+                isManaged: false,
+                windows: []
+            ),
+            Account(
+                id: "gemini:alex.work.very.long.email.address@company.example.com",
+                source: .gemini,
+                label: "alex.work.very.long.email.address@company.example.com",
+                readAt: now.addingTimeInterval(-120),
+                changedAt: now.addingTimeInterval(-120),
+                isCurrent: false,
+                isManaged: true,
+                windows: []
+            ),
+            Account(
+                id: "gemini:old.account@example.com",
+                source: .gemini,
+                label: "old.account@example.com",
+                readAt: now.addingTimeInterval(-86_400),
+                changedAt: now.addingTimeInterval(-86_400),
+                isCurrent: false,
+                isManaged: false,
+                windows: []
+            ),
+        ]
+        let sample = Snapshot(schema: 1, accounts: accounts, sources: [])
+        let store = QuotaStore(core: StaticCore(snapshot: sample))
+        await store.load()
+        let prefs = Preferences()
+
+        let lightData = try render(
+            SettingsView(preferences: prefs, store: store),
+            width: 480,
+            dark: false
+        )
+        await Task.yield()
+        let darkData = try render(
+            SettingsView(preferences: prefs, store: store),
+            width: 480,
+            dark: true
+        )
+
+        #expect(!lightData.isEmpty)
+        #expect(!darkData.isEmpty)
+
+        if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
+            let folder = URL(fileURLWithPath: dir)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try lightData.write(to: folder.appendingPathComponent("settings-light.png"))
+            try darkData.write(to: folder.appendingPathComponent("settings-dark.png"))
+        }
+    }
+
     private func sampleUsageReport(today: Date, calendar: Calendar) -> UsageReport {
         let formatter = DateFormatter()
         formatter.calendar = calendar
@@ -302,4 +364,18 @@ struct RenderTests {
         .frame(width: PanelView.width)
         .background(Theme.bg)
     }
+}
+
+private struct StaticCore: QuotaCore {
+    let snapshotValue: Snapshot
+
+    init(snapshot: Snapshot) {
+        self.snapshotValue = snapshot
+    }
+
+    func snapshot() async throws -> Snapshot { snapshotValue }
+    func refresh(_ source: Source) async throws -> Snapshot { snapshotValue }
+    func usage() async throws -> UsageReport { .empty }
+    func addAccount(_ source: Source) async throws -> Snapshot { snapshotValue }
+    func removeAccount(id: String) async throws -> Snapshot { snapshotValue }
 }

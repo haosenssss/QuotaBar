@@ -23,10 +23,13 @@ struct SettingsView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .accessibilityLabel(Strings.openAtLogin)
             }
+            AccountsSection(store: store)
             footer
         }
         .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Theme.bg)
     }
 
@@ -54,6 +57,7 @@ struct SettingsView: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(Strings.backgroundRefresh), \(title)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -72,6 +76,7 @@ struct SettingsView: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Strings.quit)
             .onHover { isHoveringQuit = $0 }
         }
         .padding(.horizontal, 8)

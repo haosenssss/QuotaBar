@@ -6,6 +6,9 @@ import Observation
 public final class QuotaStore {
     public private(set) var snapshot: Snapshot = .empty
     public private(set) var refreshing: Set<Source> = []
+    public private(set) var isAddingAccount = false
+    public private(set) var addAccountMessage: String?
+    public private(set) var removingAccountIDs: Set<String> = []
     public private(set) var lastOpened: Date?
     public private(set) var lastCoreError: String?
     public var refreshMode: RefreshMode
@@ -17,6 +20,9 @@ public final class QuotaStore {
     private let stateDirectory: URL?
     private let now: @Sendable () -> Date
     private var refreshTasks: [Source: Task<Void, Never>] = [:]
+    private var addAccountTask: Task<Void, Never>?
+    private var userCancelledAdd = false
+    private var removeAccountTasks: [String: Task<Void, Never>] = [:]
     private var brokenCoreUntil: [Source: Date] = [:]
     private var watcher: DirectoryWatcher?
     private var debounceTask: Task<Void, Never>?
@@ -69,6 +75,64 @@ public final class QuotaStore {
         startRefresh(source)
     }
 
+    public func addAccount(_ source: Source) {
+        guard !isAddingAccount else { return }
+        isAddingAccount = true
+        addAccountMessage = nil
+        userCancelledAdd = false
+        addAccountTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isAddingAccount = false
+                self.addAccountTask = nil
+                self.userCancelledAdd = false
+            }
+            do {
+                let updated = try await self.core.addAccount(source)
+                self.snapshot = updated
+                self.lastCoreError = nil
+                self.addAccountMessage = nil
+            } catch is CancellationError {
+                self.addAccountMessage = nil
+            } catch let error as AccountAddError {
+                self.addAccountMessage = self.message(for: error, source: source)
+            } catch {
+                self.lastCoreError = String(describing: error)
+                self.addAccountMessage = self.userCancelledAdd ? nil : Strings.couldNotSignIn
+            }
+        }
+    }
+
+    public func cancelAddAccount() {
+        guard isAddingAccount, let task = addAccountTask else { return }
+        userCancelledAdd = true
+        task.cancel()
+    }
+
+    public func cancelSignInAndWait() {
+        cancelAddAccount()
+        core.terminateActiveProcesses()
+    }
+
+    public func removeAccount(id: String) {
+        guard !removingAccountIDs.contains(id) else { return }
+        removingAccountIDs.insert(id)
+        removeAccountTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.removingAccountIDs.remove(id)
+                self.removeAccountTasks[id] = nil
+            }
+            do {
+                let updated = try await self.core.removeAccount(id: id)
+                self.snapshot = updated
+                self.lastCoreError = nil
+            } catch {
+                self.lastCoreError = String(describing: error)
+            }
+        }
+    }
+
     public func stopWatching() {
         debounceTask?.cancel()
         debounceTask = nil
@@ -78,6 +142,24 @@ public final class QuotaStore {
 
     internal func waitForRefresh(_ source: Source) async {
         await refreshTasks[source]?.value
+    }
+
+    internal func waitForAddAccount() async {
+        await addAccountTask?.value
+    }
+
+    internal func waitForRemoveAccount(id: String) async {
+        await removeAccountTasks[id]?.value
+    }
+
+    private func message(for error: AccountAddError, source: Source) -> String? {
+        if userCancelledAdd { return nil }
+        switch error {
+        case .alreadyAdded: return Strings.accountAlreadyHere
+        case .cancelled: return Strings.signInNotCompleted
+        case .notInstalled: return Strings.notInstalled(source)
+        case .failed: return Strings.couldNotSignIn
+        }
     }
 
     private func triggerDueSources(_ trigger: Trigger, now: Date) {
@@ -123,7 +205,7 @@ public final class QuotaStore {
 
     private func currentReadAt(for source: Source) -> Date? {
         snapshot.accounts
-            .filter { $0.source == source && $0.isCurrent }
+            .filter { $0.source == source && $0.isActive }
             .map(\.readAt)
             .max()
     }

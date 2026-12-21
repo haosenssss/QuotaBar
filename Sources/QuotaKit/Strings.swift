@@ -10,6 +10,39 @@ enum Strings {
     static let currentAccount = "Current account"
     static let noDataYet = "No data yet"
     static let couldNotRefresh = "couldn't refresh"
+    static let signedOutShort = "signed out"
+    static let addAccountPanelButton = "+ Add account"
+    static let addAccountAccessibility = "Add Gemini account"
+
+    static let geminiAccounts = "Gemini accounts"
+    static let signedInWithAgy = "Signed in with agy"
+    static let addAccount = "Add account"
+    static let signIn = "Sign in"
+    static let remove = "Remove"
+    static let cancel = "Cancel"
+    static let cancelSignInAccessibility = "Cancel sign-in"
+    static let finishSigningIn = "Finish signing in in your browser"
+    static let addAccountHint = "Opens Google sign-in in your browser. Your current sign-in stays as it is."
+    static let accountAlreadyHere = "That account is already here."
+    static let signInNotCompleted = "Sign-in was not completed."
+    static let couldNotSignIn = "Could not sign in."
+    static let removeAccountMessage = "Its sign-in on this Mac is deleted. Your account itself is not changed."
+
+    static func removeAccountTitle(_ address: String) -> String {
+        "Remove \(address)?"
+    }
+
+    static func refreshSource(_ source: Source) -> String {
+        "Refresh \(sourceName(source))"
+    }
+
+    static func signInAccount(_ address: String) -> String {
+        "Sign in to \(address)"
+    }
+
+    static func removeAccount(_ address: String) -> String {
+        "Remove \(address)"
+    }
 
     static let readFromThisMac = "Read from this Mac"
     static let readingLogs = "Reading logs on this Mac…"

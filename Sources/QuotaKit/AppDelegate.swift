@@ -26,8 +26,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             store: store,
             usageStore: usageStore,
             preferences: preferences
-        ) { [weak self] in
-            self?.showSettings()
+        ) { [weak self] startAddAccount in
+            self?.showSettings(startAddAccount: startAddAccount)
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -46,6 +46,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         tickTask?.cancel()
+        store.cancelSignInAndWait()
         store.stopWatching()
     }
 
@@ -71,14 +72,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showSettings() {
+    private func showSettings(startAddAccount: Bool = false) {
         settingsWindow.title = Strings.settings
         NSApplication.shared.activate()
         settingsWindow.makeKeyAndOrderFront(nil)
+        if startAddAccount {
+            store.addAccount(.gemini)
+        }
     }
 
     private func makeWindow(_ view: some View) -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let controller = NSHostingController(rootView: view)
+        controller.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.center()
