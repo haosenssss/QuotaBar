@@ -64,6 +64,12 @@ extension Font {
     static func lora(_ size: CGFloat) -> Font {
         .custom("Lora-Medium", fixedSize: size)
     }
+
+    /// macOS loads the bundled ttf files by itself, but not this web font.
+    @discardableResult
+    static func registerLora(in fonts: URL) -> Bool {
+        CTFontManagerRegisterFontsForURL(fonts.appendingPathComponent("lora-500.woff2") as CFURL, .process, nil)
+    }
 }
 
 extension Color {
