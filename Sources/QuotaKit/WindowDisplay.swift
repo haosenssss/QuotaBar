@@ -54,7 +54,7 @@ public struct WindowDisplay: Equatable, Sendable {
         }
         let hours = seconds / 3_600
         let minutes = (seconds % 3_600) / 60
-        let secs = seconds % 60
-        return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        if hours > 0 { return "\(hours)h \(minutes)m" }
+        return minutes > 0 ? "\(minutes)m" : "<1m"
     }
 }

@@ -60,9 +60,11 @@ struct WindowDisplayTests {
 
     @Test func countdownFormats() {
         let cases: [(seconds: TimeInterval, expected: String)] = [
-            (8048, "2:14:08"),
-            (2301, "0:38:21"),
-            (86399, "23:59:59"),
+            (8048, "2h 14m"),
+            (2301, "38m"),
+            (60, "1m"),
+            (59, "<1m"),
+            (86399, "23h 59m"),
             (367200, "4d 6h"),
         ]
 

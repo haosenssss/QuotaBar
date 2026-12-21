@@ -59,7 +59,7 @@ struct PanelView: View {
             if let fixedNow {
                 content(now: fixedNow)
             } else {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimelineView(.periodic(from: .now, by: 10)) { context in
                     content(now: context.date)
                 }
             }
