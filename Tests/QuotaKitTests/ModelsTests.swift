@@ -117,9 +117,20 @@ struct ModelsTests {
             ]
         )
         let snapshot = Snapshot(schema: 1, accounts: [managedLow, rememberedLow], sources: [])
-        #expect(StatusIcon.hasCriticalAccount(in: snapshot, now: now) == true)
-        #expect(StatusIcon.accessibilitySummary(for: snapshot, now: now) == "QuotaBar, 1 account low")
-        #expect(PanelView.lowActiveAccountCount(in: snapshot, now: now) == 1)
+        #expect(snapshot.lowAccountCount(now: now, countingOtherModels: false) == 1)
+    }
+
+    @Test func foldedModelsDoNotRaiseAnAlert() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let windows = [("gemini", 20.0), ("thirdParty", 97.0)].map {
+            Window(group: $0.0, kind: .weekly, usedPercent: $0.1, resetsAt: now.addingTimeInterval(3600))
+        }
+        let account = Account(
+            id: "gemini:a", source: .gemini, label: nil, readAt: now, changedAt: now, isCurrent: true, windows: windows
+        )
+        let snapshot = Snapshot(schema: 1, accounts: [account], sources: [])
+        #expect(snapshot.lowAccountCount(now: now, countingOtherModels: false) == 0)
+        #expect(snapshot.lowAccountCount(now: now, countingOtherModels: true) == 1)
     }
 
     @Test func accountOrderIsStable() {

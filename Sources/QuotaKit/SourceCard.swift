@@ -6,6 +6,8 @@ struct SourceCard: View {
     let status: SourceStatus?
     let isRefreshing: Bool
     let now: Date
+    var showsOtherModels = false
+    var onToggleOtherModels: () -> Void = {}
     let onRefresh: () -> Void
 
     @State private var isHoveringAge = false
@@ -143,16 +145,41 @@ struct SourceCard: View {
                     .padding(.top, index == 0 && showLabel ? 4 : 8)
             }
             ForEach(secondaryGroups(for: account), id: \.title) { group in
-                Text(group.title)
-                    .font(.poppins(10.5))
-                    .foregroundStyle(Theme.muted)
-                    .frame(height: 14, alignment: .leading)
+                groupTitle(group)
                     .padding(.top, 9)
-                ForEach(Array(group.windows.enumerated()), id: \.offset) { index, window in
-                    QuotaRow(window: window, now: now)
-                        .padding(.top, index == 0 ? 3 : 8)
+                if !group.isFoldable || showsOtherModels {
+                    ForEach(Array(group.windows.enumerated()), id: \.offset) { index, window in
+                        QuotaRow(window: window, now: now)
+                            .padding(.top, index == 0 ? 3 : 8)
+                    }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func groupTitle(_ group: WindowGroup) -> some View {
+        let title = Text(group.title)
+            .font(.poppins(10.5))
+            .foregroundStyle(Theme.muted)
+        if group.isFoldable {
+            Button(action: onToggleOtherModels) {
+                HStack(spacing: 4) {
+                    title
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 7, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(showsOtherModels ? 90 : 0))
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 14)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(group.title)
+            .accessibilityValue(showsOtherModels ? Strings.unfolded : Strings.folded)
+        } else {
+            title.frame(height: 14, alignment: .leading)
         }
     }
 
@@ -183,14 +210,14 @@ struct SourceCard: View {
     }
 
     private func secondaryGroups(for account: Account) -> [WindowGroup] {
-        let order = source == .gemini ? ["thirdParty"] : ["opus", "sonnet"]
+        let order = source == .gemini ? [Window.otherModelsGroup] : ["opus", "sonnet"]
         return order.compactMap { key in
             guard let title = Strings.groupName(key) else { return nil }
             let windows = account.windows
                 .filter { $0.group == key }
                 .sorted { kindOrder($0.kind) < kindOrder($1.kind) }
             guard windows.contains(where: { $0.usedPercent > 0 }) else { return nil }
-            return WindowGroup(title: title, windows: windows)
+            return WindowGroup(title: title, windows: windows, isFoldable: key == Window.otherModelsGroup)
         }
     }
 
@@ -206,4 +233,5 @@ struct SourceCard: View {
 private struct WindowGroup {
     let title: String
     let windows: [Window]
+    let isFoldable: Bool
 }

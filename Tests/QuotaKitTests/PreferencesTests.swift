@@ -26,6 +26,14 @@ struct PreferencesTests {
         }
     }
 
+    @Test func otherModelsStayFoldedUntilOpened() throws {
+        try withDefaults { defaults in
+            #expect(Preferences(defaults: defaults).showsOtherModels == false)
+            Preferences(defaults: defaults).showsOtherModels = true
+            #expect(Preferences(defaults: defaults).showsOtherModels == true)
+        }
+    }
+
     @Test func appearancesMapToSystemLooks() {
         #expect(AppearanceMode.system.nsAppearance == nil)
         #expect(AppearanceMode.light.nsAppearance?.name == .aqua)

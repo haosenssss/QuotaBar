@@ -6,6 +6,23 @@ public enum Level: Equatable, Sendable {
     case critical
 }
 
+extension Window {
+    /// The group Gemini accounts have for Claude and GPT models.
+    static let otherModelsGroup = "thirdParty"
+}
+
+extension Snapshot {
+    /// Accounts with a nearly used up window. Folded quota does not count: it would warn about something hidden.
+    func lowAccountCount(now: Date, countingOtherModels: Bool) -> Int {
+        accounts.filter { account in
+            account.isActive && account.windows.contains {
+                (countingOtherModels || $0.group != Window.otherModelsGroup)
+                    && WindowDisplay($0, now: now).level == .critical
+            }
+        }.count
+    }
+}
+
 public struct WindowDisplay: Equatable, Sendable {
     public let remaining: Int
     public let fraction: Double
@@ -25,7 +42,7 @@ public struct WindowDisplay: Equatable, Sendable {
 
         let used = window.usedPercent.isFinite ? min(max(window.usedPercent, 0), 100) : 0
         // Same numbers as the official screens: agy rounds to the nearest, Claude rounds the used part up.
-        let isFromAgy = window.group == "gemini" || window.group == "thirdParty"
+        let isFromAgy = window.group == "gemini" || window.group == Window.otherModelsGroup
         let computed = isFromAgy ? Int((100 - used).rounded()) : Int(floor(100 - used + 1e-6))
         self.remaining = min(max(computed, 0), 100)
         self.fraction = min(max((100.0 - used) / 100.0, 0.0), 1.0)

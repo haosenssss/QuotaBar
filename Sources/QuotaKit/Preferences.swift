@@ -26,6 +26,11 @@ final class Preferences {
         didSet { defaults.set(appearance.rawValue, forKey: "appearance") }
     }
 
+    /// Whether the Claude and GPT quota inside Gemini is unfolded.
+    var showsOtherModels: Bool {
+        didSet { defaults.set(showsOtherModels, forKey: "showsOtherModels") }
+    }
+
     var selectedTab: PanelTab {
         didSet { defaults.set(selectedTab.rawValue, forKey: "selectedTab") }
     }
@@ -34,6 +39,7 @@ final class Preferences {
         self.defaults = defaults
         refreshMode = defaults.string(forKey: "refreshMode").flatMap(RefreshMode.init) ?? .automatic
         appearance = defaults.string(forKey: "appearance").flatMap(AppearanceMode.init) ?? .system
+        showsOtherModels = defaults.bool(forKey: "showsOtherModels")
         selectedTab = defaults.string(forKey: "selectedTab").flatMap(PanelTab.init) ?? .quota
     }
 }

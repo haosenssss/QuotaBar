@@ -14,20 +14,8 @@ enum StatusIcon {
         return image
     }
 
-    static func hasCriticalAccount(in snapshot: Snapshot, now: Date) -> Bool {
-        snapshot.accounts.contains { account in
-            account.isActive && account.windows.contains { WindowDisplay($0, now: now).level == .critical }
-        }
-    }
-
-    static func accessibilitySummary(for snapshot: Snapshot, now: Date) -> String {
-        let lowCount = snapshot.accounts.filter { account in
-            account.isActive && account.windows.contains { WindowDisplay($0, now: now).level == .critical }
-        }.count
-        if lowCount > 0 {
-            return "\(Strings.appName), \(Strings.accountsLow(lowCount))"
-        }
-        return Strings.appName
+    static func accessibilitySummary(lowCount: Int) -> String {
+        lowCount > 0 ? "\(Strings.appName), \(Strings.accountsLow(lowCount))" : Strings.appName
     }
 
     private static func primaryFractions(in snapshot: Snapshot, now: Date) -> (fiveHour: Double?, weekly: Double?) {

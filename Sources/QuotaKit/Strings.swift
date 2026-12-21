@@ -7,6 +7,8 @@ enum Strings {
     static let settings = "Settings"
     static let quit = "Quit"
     static let refreshHelp = "Refresh"
+    static let folded = "Collapsed"
+    static let unfolded = "Expanded"
     static let currentAccount = "Current account"
     static let noDataYet = "No data yet"
     static let couldNotRefresh = "couldn't refresh"

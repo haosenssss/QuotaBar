@@ -15,11 +15,13 @@ struct PanelView: View {
     private let fixedNow: Date?
     private let onRefresh: (Source) -> Void
     private let onSelectTab: (PanelTab) -> Void
+    private let onToggleOtherModels: (Bool) -> Void
     private let onAddAccount: () -> Void
     private let onOpenSettings: () -> Void
     private let onHeightChange: (CGFloat) -> Void
 
     @State private var activeTab: PanelTab
+    @State private var showsOtherModels: Bool
     @State private var listHeight: CGFloat = 0
     @State private var isHoveringAdd = false
     @State private var isHoveringSettings = false
@@ -28,8 +30,10 @@ struct PanelView: View {
         store: QuotaStore,
         usageStore: UsageStore,
         selectedTab: PanelTab,
+        showsOtherModels: Bool,
         maxHeight: CGFloat,
         onSelectTab: @escaping (PanelTab) -> Void = { _ in },
+        onToggleOtherModels: @escaping (Bool) -> Void = { _ in },
         onAddAccount: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
@@ -45,10 +49,12 @@ struct PanelView: View {
         self.fixedNow = nil
         self.onRefresh = { store.refresh($0) }
         self.onSelectTab = onSelectTab
+        self.onToggleOtherModels = onToggleOtherModels
         self.onAddAccount = onAddAccount
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
         _activeTab = State(initialValue: selectedTab)
+        _showsOtherModels = State(initialValue: showsOtherModels)
     }
 
     init(
@@ -57,6 +63,7 @@ struct PanelView: View {
         maxHeight: CGFloat,
         fixedNow: Date? = nil,
         selectedTab: PanelTab = .quota,
+        showsOtherModels: Bool = false,
         usageReport: UsageReport? = nil,
         usageFailed: Bool = false,
         usageCalendar: Calendar = UsageSummary.localCalendar,
@@ -76,10 +83,12 @@ struct PanelView: View {
         self.fixedNow = fixedNow
         self.onRefresh = onRefresh
         self.onSelectTab = { _ in }
+        self.onToggleOtherModels = { _ in }
         self.onAddAccount = onAddAccount
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
         _activeTab = State(initialValue: selectedTab)
+        _showsOtherModels = State(initialValue: showsOtherModels)
     }
 
     private var currentSnapshot: Snapshot { store?.snapshot ?? staticSnapshot }
@@ -129,7 +138,7 @@ struct PanelView: View {
         if activeTab == .usage {
             return (Strings.readFromThisMac, false)
         }
-        let lowCount = Self.lowActiveAccountCount(in: snapshot, now: now)
+        let lowCount = snapshot.lowAccountCount(now: now, countingOtherModels: showsOtherModels)
         if lowCount > 0 {
             return (Strings.accountsLow(lowCount), true)
         }
@@ -176,6 +185,11 @@ struct PanelView: View {
                     status: snapshot.sources.first { $0.source == source },
                     isRefreshing: refreshing.contains(source),
                     now: now,
+                    showsOtherModels: showsOtherModels,
+                    onToggleOtherModels: {
+                        showsOtherModels.toggle()
+                        onToggleOtherModels(showsOtherModels)
+                    },
                     onRefresh: { onRefresh(source) }
                 )
             }
@@ -214,13 +228,6 @@ struct PanelView: View {
         .padding(.top, 8)
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
-    }
-
-    nonisolated static func lowActiveAccountCount(in snapshot: Snapshot, now: Date) -> Int {
-        snapshot.accounts.filter { account in
-            guard account.isActive else { return false }
-            return account.windows.contains { WindowDisplay($0, now: now).level == .critical }
-        }.count
     }
 
     private func latestUpdate(in snapshot: Snapshot) -> Date? {

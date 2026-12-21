@@ -36,8 +36,9 @@ final class StatusItemController: NSObject {
     func updateIcon(now: Date = Date()) {
         let snapshot = store.snapshot
         item.button?.image = StatusIcon.image(for: snapshot, now: now)
-        badge.isHidden = !StatusIcon.hasCriticalAccount(in: snapshot, now: now)
-        item.button?.setAccessibilityLabel(StatusIcon.accessibilitySummary(for: snapshot, now: now))
+        let lowCount = snapshot.lowAccountCount(now: now, countingOtherModels: preferences.showsOtherModels)
+        badge.isHidden = lowCount == 0
+        item.button?.setAccessibilityLabel(StatusIcon.accessibilitySummary(lowCount: lowCount))
     }
 
     private func setUpButton() {
@@ -139,6 +140,7 @@ final class StatusItemController: NSObject {
             store: store,
             usageStore: usageStore,
             selectedTab: preferences.selectedTab,
+            showsOtherModels: preferences.showsOtherModels,
             maxHeight: maxHeight,
             onSelectTab: { [weak self] tab in
                 self?.preferences.selectedTab = tab
@@ -146,6 +148,7 @@ final class StatusItemController: NSObject {
                     self?.usageStore.loadIfNeeded()
                 }
             },
+            onToggleOtherModels: { [weak self] in self?.preferences.showsOtherModels = $0 },
             onAddAccount: { [weak self] in
                 self?.handle(.dismissed)
                 self?.openSettings(true)
