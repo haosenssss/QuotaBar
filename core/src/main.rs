@@ -1,9 +1,14 @@
 use std::env;
+use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use serde::Serialize;
+
+use quotabar_core::capture;
 use quotabar_core::claude;
+use quotabar_core::hook;
 use quotabar_core::merge::Trust;
 use quotabar_core::model::{Snapshot, Source};
 use quotabar_core::refresh;
@@ -11,32 +16,38 @@ use quotabar_core::store::{Store, with_reading};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let result = match args
+    match args
         .iter()
         .map(String::as_str)
         .collect::<Vec<_>>()
         .as_slice()
     {
-        ["snapshot"] => run_snapshot(),
-        ["refresh", "claude"] => run_refresh(Source::Claude),
-        ["refresh", "gemini"] => run_refresh(Source::Gemini),
+        ["snapshot"] => print_json(run_snapshot()),
+        ["refresh", "claude"] => print_json(run_refresh(Source::Claude)),
+        ["refresh", "gemini"] => print_json(run_refresh(Source::Gemini)),
+        ["capture", "agy"] => capture::run(&state_dir(), None),
+        ["capture", "agy", "--then", cmd] => capture::run(&state_dir(), Some(cmd)),
+        ["hook", "status"] => print_json(hook::status(&home_dir(), &state_dir())),
+        ["hook", "install"] => print_json(run_hook_install()),
+        ["hook", "remove"] => print_json(hook::remove(&home_dir(), &state_dir())),
         _ => {
-            eprintln!("usage: quotabar-core snapshot | refresh claude|gemini");
-            return ExitCode::from(2);
+            eprintln!(
+                "usage: quotabar-core snapshot | refresh claude|gemini | capture agy [--then <cmd>] | hook install|remove|status"
+            );
+            ExitCode::from(2)
         }
-    };
-    print_snapshot(result)
+    }
 }
 
-fn print_snapshot(result: io::Result<Snapshot>) -> ExitCode {
+fn print_json<T: Serialize>(result: io::Result<T>) -> ExitCode {
     match result {
-        Ok(snap) => match serde_json::to_string(&snap) {
+        Ok(value) => match serde_json::to_string(&value) {
             Ok(json) => {
                 println!("{json}");
                 ExitCode::SUCCESS
             }
             Err(err) => {
-                eprintln!("quotabar-core: failed to encode snapshot: {err}");
+                eprintln!("quotabar-core: failed to encode output: {err}");
                 ExitCode::from(1)
             }
         },
@@ -47,12 +58,15 @@ fn print_snapshot(result: io::Result<Snapshot>) -> ExitCode {
     }
 }
 
+fn home_dir() -> PathBuf {
+    PathBuf::from(env::var("HOME").unwrap_or_default())
+}
+
 fn state_dir() -> PathBuf {
     if let Some(dir) = env::var("QUOTABAR_HOME").ok().filter(|s| !s.is_empty()) {
         return PathBuf::from(dir);
     }
-    let home = env::var("HOME").unwrap_or_default();
-    PathBuf::from(home).join("Library/Application Support/QuotaBar")
+    home_dir().join("Library/Application Support/QuotaBar")
 }
 
 fn run_snapshot() -> io::Result<Snapshot> {
@@ -68,4 +82,10 @@ fn run_snapshot() -> io::Result<Snapshot> {
 fn run_refresh(source: Source) -> io::Result<Snapshot> {
     let store = Store::open(state_dir())?;
     refresh::refresh(&store, source)
+}
+
+fn run_hook_install() -> io::Result<hook::HookStatus> {
+    let raw = env::current_exe()?;
+    let exe = fs::canonicalize(&raw).unwrap_or(raw);
+    hook::install(&home_dir(), &state_dir(), &exe)
 }

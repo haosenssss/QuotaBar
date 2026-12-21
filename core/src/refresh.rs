@@ -66,7 +66,7 @@ fn apply_result(
         Ok(RefreshData::Gemini(windows)) => {
             let id = antigravity::identify(&snap.accounts, &windows);
             let reading = Reading {
-                id,
+                id: id.clone(),
                 source: Source::Gemini,
                 label: None,
                 read_at: now,
@@ -74,7 +74,8 @@ fn apply_result(
                 is_current: true,
                 windows,
             };
-            (with_reading(snap, reading, Trust::Official), None)
+            let snap = with_reading(snap, reading, Trust::Official);
+            (antigravity::absorb_unknown(snap, &id), None)
         }
         Err(err) => (snap, Some(err)),
     };

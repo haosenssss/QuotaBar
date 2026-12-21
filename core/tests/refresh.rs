@@ -390,6 +390,72 @@ fn refresh_gemini_updates_reading_and_matches_account() {
 }
 
 #[test]
+fn refresh_gemini_absorbs_unknown_account() {
+    let root = temp_dir("gemini-absorb");
+    let state_dir = root.join("state");
+
+    let store = Store::open(state_dir.clone()).expect("open store");
+    let alice = Reading {
+        id: "gemini:alice@example.com".to_string(),
+        source: Source::Gemini,
+        label: Some("alice@example.com".to_string()),
+        read_at: 1797800000,
+        changed_at: 1797800000,
+        is_current: false,
+        windows: vec![Window {
+            group: Some("gemini".to_string()),
+            kind: Kind::Weekly,
+            used_percent: 5.0,
+            resets_at: Some(1798350200),
+        }],
+    };
+    let unknown = Reading {
+        id: "gemini:unknown".to_string(),
+        source: Source::Gemini,
+        label: None,
+        read_at: 1797800010,
+        changed_at: 1797800010,
+        is_current: true,
+        windows: vec![Window {
+            group: Some("gemini".to_string()),
+            kind: Kind::Weekly,
+            used_percent: 8.0,
+            resets_at: Some(1798350220),
+        }],
+    };
+    store
+        .update(|s| {
+            let s = with_reading(s, alice, Trust::Session);
+            with_reading(s, unknown, Trust::Official)
+        })
+        .expect("seed store");
+
+    let fixture = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","remaining_fraction":0.89,"reset_time":"2026-12-27T05:44:01Z"}]}]}}}"#;
+    let fixture_file = root.join("agy-usage.json");
+    fs::write(&fixture_file, fixture).expect("write fixture");
+    let fake_agy = write_script(
+        &root,
+        "fake-agy",
+        &format!("cat '{}'", fixture_file.display()),
+    );
+
+    let out = Command::new(env!("CARGO_BIN_EXE_quotabar-core"))
+        .args(["refresh", "gemini"])
+        .env("HOME", &root)
+        .env("QUOTABAR_HOME", &state_dir)
+        .env("QUOTABAR_AGY", &fake_agy)
+        .output()
+        .expect("run refresh gemini");
+    assert!(out.status.success());
+
+    let snap: Snapshot = serde_json::from_slice(&out.stdout).expect("parse snap");
+    assert_eq!(snap.accounts.len(), 1);
+    assert_eq!(snap.accounts[0].id, "gemini:alice@example.com");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn refresh_invalid_args_exits_two() {
     let bin = env!("CARGO_BIN_EXE_quotabar-core");
     let missing = Command::new(bin)

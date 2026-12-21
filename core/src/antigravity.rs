@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::model::{Kind, Reading, Source, Window};
+use crate::model::{Kind, Reading, Snapshot, Source, Window};
 use crate::process::Command;
 
 pub const CLI_TIMEOUT: Duration = Duration::from_secs(60);
@@ -74,14 +74,50 @@ pub fn identify(accounts: &[Reading], windows: &[Window]) -> String {
     }
 }
 
-fn parse_bucket(obj: &Map<String, Value>) -> Option<Window> {
-    let (group, kind) = match obj.get("id")?.as_str()? {
-        "gemini-5h" => ("gemini", Kind::FiveHour),
-        "gemini-weekly" => ("gemini", Kind::Weekly),
-        "3p-5h" => ("thirdParty", Kind::FiveHour),
-        "3p-weekly" => ("thirdParty", Kind::Weekly),
-        _ => return None,
+pub fn absorb_unknown(snapshot: Snapshot, account_id: &str) -> Snapshot {
+    if account_id == UNKNOWN_ACCOUNT_ID || !account_id.starts_with("gemini:") {
+        return snapshot;
+    }
+    let Some(named) = snapshot
+        .accounts
+        .iter()
+        .find(|a| a.id == account_id && a.source == Source::Gemini)
+    else {
+        return snapshot;
     };
+    let named_gem = weekly_reset(&named.windows, "gemini");
+    let named_tp = weekly_reset(&named.windows, "thirdParty");
+    if named_gem.is_none() && named_tp.is_none() {
+        return snapshot;
+    }
+    let accounts = snapshot
+        .accounts
+        .into_iter()
+        .filter(|acc| {
+            !(acc.id == UNKNOWN_ACCOUNT_ID
+                && acc.source == Source::Gemini
+                && weekly_resets_match(&acc.windows, named_gem, named_tp))
+        })
+        .collect();
+    Snapshot {
+        schema: snapshot.schema,
+        accounts,
+        sources: snapshot.sources,
+    }
+}
+
+pub(crate) fn bucket_spec(id: &str) -> Option<(&'static str, Kind)> {
+    match id {
+        "gemini-5h" => Some(("gemini", Kind::FiveHour)),
+        "gemini-weekly" => Some(("gemini", Kind::Weekly)),
+        "3p-5h" => Some(("thirdParty", Kind::FiveHour)),
+        "3p-weekly" => Some(("thirdParty", Kind::Weekly)),
+        _ => None,
+    }
+}
+
+fn parse_bucket(obj: &Map<String, Value>) -> Option<Window> {
+    let (group, kind) = bucket_spec(obj.get("id")?.as_str()?)?;
     let remaining = obj.get("remaining_fraction")?.as_f64()?;
     if !remaining.is_finite() {
         return None;
@@ -99,7 +135,7 @@ fn parse_bucket(obj: &Map<String, Value>) -> Option<Window> {
     })
 }
 
-fn parse_reset_time(s: &str) -> Option<i64> {
+pub(crate) fn parse_reset_time(s: &str) -> Option<i64> {
     let dt = OffsetDateTime::parse(s, &Rfc3339).ok()?;
     if dt.year() <= 1970 {
         return None;

@@ -271,24 +271,23 @@ mod tests {
         path
     }
 
+    /// Uses the system shell directly: macOS checks a new script before its first
+    /// run, which can take seconds and would upset the timing.
+    fn shell(body: &str, timeout: Duration) -> Command {
+        Command {
+            program: PathBuf::from("/bin/sh"),
+            arguments: vec!["-c".to_string(), body.to_string()],
+            environment: vec![],
+            timeout,
+        }
+    }
+
     #[test]
     fn run_times_out_and_kills_grandchildren() {
         let dir = temp_dir("timeout");
         let pid_file = dir.join("grandchild.pid");
-        let script = write_script(
-            &dir,
-            "hang.sh",
-            &format!("sleep 60 &\necho $! > '{}'\nwait", pid_file.display()),
-        );
-
-        let cmd = Command {
-            program: script,
-            arguments: vec![],
-            environment: vec![],
-            // macOS checks a new script before its first run, which can take over a second.
-            timeout: Duration::from_secs(4),
-        };
-        let result = run(&cmd);
+        let body = format!("sleep 60 &\necho $! > '{}'\nwait", pid_file.display());
+        let result = run(&shell(&body, Duration::from_secs(2)));
         assert_eq!(result, Err(Failure::TimedOut));
 
         let pid: i32 = fs::read_to_string(&pid_file)
@@ -311,36 +310,24 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    fn quick(script: PathBuf) -> (Result<Output, Failure>, Duration) {
+    fn assert_ends_promptly(body: &str) {
         let started = Instant::now();
-        let result = run(&Command {
-            program: script,
-            arguments: vec![],
-            environment: vec![],
-            timeout: Duration::from_secs(10),
-        });
-        (result, started.elapsed())
+        let result = run(&shell(body, Duration::from_secs(20)));
+        let took = started.elapsed();
+        assert_eq!(result.expect("run").stdout, "ready\n");
+        assert!(took < Duration::from_secs(10), "took {took:?}");
     }
 
     #[test]
     fn run_does_not_wait_for_a_background_process() {
-        let dir = temp_dir("background");
-        let script = write_script(&dir, "background.sh", "sleep 8 &\necho ready");
-        let (result, took) = quick(script);
-        assert_eq!(result.expect("run").stdout, "ready\n");
-        assert!(took < Duration::from_secs(4), "took {took:?}");
-        let _ = fs::remove_dir_all(&dir);
+        assert_ends_promptly("sleep 15 &\necho ready");
     }
 
     #[test]
     fn run_does_not_wait_for_a_detached_process() {
-        let dir = temp_dir("detached");
-        let detach = "perl -e 'use POSIX; exit if fork; POSIX::setsid(); sleep 8'";
-        let script = write_script(&dir, "detached.sh", &format!("{detach}\necho ready"));
-        let (result, took) = quick(script);
-        assert_eq!(result.expect("run").stdout, "ready\n");
-        assert!(took < Duration::from_secs(4), "took {took:?}");
-        let _ = fs::remove_dir_all(&dir);
+        assert_ends_promptly(
+            "perl -e 'use POSIX; exit if fork; POSIX::setsid(); sleep 15'\necho ready",
+        );
     }
 
     #[test]
@@ -367,7 +354,7 @@ mod tests {
                 ("CLAUDECODE".to_string(), "1".to_string()),
                 ("CLAUDE_CODE_FOO".to_string(), "bar".to_string()),
             ],
-            timeout: Duration::from_secs(5),
+            timeout: Duration::from_secs(30),
         };
         let out = run(&cmd).expect("run inspect");
         let lines: std::collections::HashMap<&str, &str> = out
