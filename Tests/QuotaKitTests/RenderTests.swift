@@ -19,8 +19,7 @@ struct RenderTests {
             let url = fonts.appendingPathComponent("Poppins-\(weight).ttf")
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
-        let loraURL = fonts.appendingPathComponent("lora-500.woff2")
-        CTFontManagerRegisterFontsForURL(loraURL as CFURL, .process, nil)
+        Font.registerLora(in: fonts)
         #expect(NSFont(name: "Poppins-SemiBold", size: 12) != nil)
         #expect(NSFont(name: "Lora-Medium", size: 38) != nil)
     }

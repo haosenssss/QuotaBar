@@ -22,6 +22,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        if let resources = Bundle.main.resourceURL {
+            Font.registerLora(in: resources.appendingPathComponent("Fonts"))
+        }
         statusItem = StatusItemController(
             store: store,
             usageStore: usageStore,
