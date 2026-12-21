@@ -1,7 +1,15 @@
 #!/bin/bash
-# ./build.sh builds QuotaBar and installs it in /Applications
+# ./build.sh            builds QuotaBar and installs it in /Applications
+# ./build.sh --package  builds dist/QuotaBar-<version>-<arch>.zip for a release instead
 set -euo pipefail
 cd "$(dirname "$0")"
+
+version="0.1.0"
+mode="${1:-install}"
+case "$mode" in
+  install | --package) ;;
+  *) echo "usage: ./build.sh [--package]" >&2; exit 2 ;;
+esac
 
 # The query engine for API key sources: a pinned release, checked before every build.
 engine_version="1.62.0"
@@ -22,6 +30,8 @@ if ! echo "$engine_sha  $engine" | shasum -a 256 --check --status; then
   exit 1
 fi
 
+# Keeps the home folder of whoever builds this out of the program.
+export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 cargo build --manifest-path core/Cargo.toml --release
 swift build -c release
 
@@ -44,7 +54,7 @@ cp Icon/AppIcon.icns "$app/Contents/Resources/"
 /usr/bin/strip -S -x "$app/Contents/MacOS/quotabar-core"
 cp -R Fonts "$app/Contents/Resources/"
 
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -53,7 +63,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>QuotaBar</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>ATSApplicationFontsPath</key><string>Fonts</string>
@@ -61,11 +71,29 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 
 # Sign nested executables before the app bundle; fall back to ad hoc if no identity exists.
-identity=$(security find-identity -v -p codesigning | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
+# A release is always ad hoc: a personal certificate would publish its owner's name.
+identity=""
+if [ "$mode" = install ]; then
+  identity=$(security find-identity -v -p codesigning | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
+fi
 codesign --force --sign "${identity:--}" "$app/Contents/MacOS/ai-usagebar"
 codesign --force --sign "${identity:--}" "$app/Contents/MacOS/quotabar-core"
 codesign --force --sign "${identity:--}" "$app"
 codesign --verify --strict "$app"
+
+if [ "$mode" = --package ]; then
+  if grep -rqF "$HOME/" "$app/Contents/MacOS/QuotaBar" "$app/Contents/MacOS/quotabar-core"; then
+    echo "The program contains paths from this home folder." >&2
+    exit 1
+  fi
+  mkdir -p dist
+  archive="QuotaBar-$version-$(uname -m).zip"
+  rm -f "dist/$archive" "dist/$archive.sha256"
+  ditto -c -k --norsrc --keepParent "$app" "dist/$archive"
+  (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
+  echo "Packaged dist/$archive"
+  exit 0
+fi
 
 target="/Applications/QuotaBar.app"
 pkill -x QuotaBar || true

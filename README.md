@@ -46,7 +46,15 @@ Every key source takes any number of keys.
 
 ## Install
 
-There is no prebuilt download yet. You need macOS 14 or later, the Xcode Command Line Tools (Swift 6) and [Rust](https://rustup.rs) 1.88 or later.
+1. Download the zip for your Mac from [Releases](https://github.com/haosenssss/QuotaBar/releases/latest): `arm64` for Apple silicon, `x86_64` for Intel. macOS 14 or later.
+2. Unzip it and move `QuotaBar.app` to Applications.
+3. Open it. The app is not notarized by Apple, so macOS blocks it once: choose **Open Anyway** in System Settings > Privacy & Security.
+
+After an update macOS may ask once more for access to your saved keys. Choose **Always Allow**.
+
+### Build it yourself
+
+You need the Xcode Command Line Tools (Swift 6) and [Rust](https://rustup.rs) 1.88 or later.
 
 ```bash
 git clone https://github.com/haosenssss/QuotaBar.git
