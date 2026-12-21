@@ -5,11 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var preferences: Preferences
     let store: QuotaStore
-    let core: any QuotaCore
 
-    @State private var hookEnabled = false
-    @State private var hookBusy = false
-    @State private var hookNote: String?
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginItemFailed = false
     @State private var isHoveringQuit = false
@@ -18,16 +14,6 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             row(Strings.backgroundRefresh) {
                 refreshModePicker
-            }
-            row(Strings.severalGeminiAccounts, help: hookNote ?? Strings.severalGeminiHelp) {
-                Toggle(Strings.severalGeminiAccounts, isOn: Binding(
-                    get: { hookEnabled },
-                    set: { setHook($0) }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(hookBusy)
             }
             row(Strings.openAtLogin, help: loginItemFailed ? Strings.loginItemFailed : nil) {
                 Toggle(Strings.openAtLogin, isOn: Binding(
@@ -42,7 +28,6 @@ struct SettingsView: View {
         }
         .frame(width: 480)
         .background(Theme.bg)
-        .task { await loadHookStatus() }
     }
 
     private var refreshModePicker: some View {
@@ -114,31 +99,6 @@ struct SettingsView: View {
             .padding(.vertical, 10)
             .frame(minHeight: 50)
             Rectangle().fill(Theme.line).frame(height: 1)
-        }
-    }
-
-    private func loadHookStatus() async {
-        do {
-            let status = try await core.hook(.status)
-            hookEnabled = status.state == .installed
-            hookNote = nil
-        } catch {
-            hookEnabled = false
-        }
-    }
-
-    private func setHook(_ enable: Bool) {
-        hookBusy = true
-        Task {
-            defer { hookBusy = false }
-            do {
-                let status = try await core.hook(enable ? .install : .remove)
-                hookEnabled = status.state == .installed
-                hookNote = status.state == .changed ? Strings.hookChanged : nil
-            } catch {
-                hookNote = Strings.hookFailed
-                await loadHookStatus()
-            }
         }
     }
 

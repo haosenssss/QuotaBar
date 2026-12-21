@@ -13,12 +13,8 @@ enum Strings {
     static let backgroundRefresh = "Background refresh"
     static let automatic = "Automatic"
     static let onlyWhenPanelOpens = "Only when the panel opens"
-    static let severalGeminiAccounts = "Several Gemini accounts"
-    static let severalGeminiHelp = "Adds a status line to agy so each account is remembered. Your own status line keeps working."
     static let openAtLogin = "Open at login"
     static let loginItemFailed = "Could not update login item."
-    static let hookChanged = "Status line was changed outside QuotaBar."
-    static let hookFailed = "Could not update agy settings."
 
     static func sourceName(_ source: Source) -> String {
         switch source {

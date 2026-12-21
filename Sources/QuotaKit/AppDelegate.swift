@@ -13,7 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var tickTask: Task<Void, Never>?
     private lazy var settingsWindow = makeWindow(
-        SettingsView(preferences: preferences, store: store, core: core)
+        SettingsView(preferences: preferences, store: store)
     )
 
     public override init() {

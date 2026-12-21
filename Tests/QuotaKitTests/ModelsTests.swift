@@ -48,12 +48,6 @@ struct ModelsTests {
         #expect(status.lastError == nil)
     }
 
-    @Test func decodesHookStatus() throws {
-        let json = #"{"state":"installed","settingsFound":true}"#
-        let status = try JSONDecoder.quotaDecoder.decode(HookStatus.self, from: Data(json.utf8))
-        #expect(status == HookStatus(state: .installed, settingsFound: true))
-    }
-
     @Test func processCoreRunsFakeScript() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("quotabar-core-test-\(UUID().uuidString)", isDirectory: true)
@@ -65,8 +59,6 @@ struct ModelsTests {
         #!/bin/sh
         if [ "$1" = "snapshot" ]; then
           echo '{"schema":1,"accounts":[],"sources":[]}'
-        elif [ "$1" = "hook" ] && [ "$2" = "status" ]; then
-          echo '{"state":"notInstalled","settingsFound":false}'
         else
           echo "unexpected args: $@" >&2
           exit 2
@@ -78,8 +70,5 @@ struct ModelsTests {
         let core = ProcessCore(environment: ["QUOTABAR_CORE": scriptURL.path])
         let snapshot = try await core.snapshot()
         #expect(snapshot == Snapshot(schema: 1, accounts: [], sources: []))
-
-        let hookStatus = try await core.hook(.status)
-        #expect(hookStatus == HookStatus(state: .notInstalled, settingsFound: false))
     }
 }

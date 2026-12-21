@@ -4,7 +4,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
 use crate::clock;
-use crate::merge::{self, Trust};
+use crate::merge;
 use crate::model::{Reading, Snapshot};
 
 const PRIVATE_DIR_MODE: u32 = 0o700;
@@ -102,9 +102,9 @@ impl Store {
     }
 }
 
-pub fn with_reading(snapshot: Snapshot, new: Reading, trust: Trust) -> Snapshot {
+pub fn with_reading(snapshot: Snapshot, new: Reading) -> Snapshot {
     let existing = snapshot.accounts.iter().find(|a| a.id == new.id);
-    let merged = merge::merge(existing, &new, trust);
+    let merged = merge::merge(existing, &new);
 
     let mut replaced = false;
     let mut accounts: Vec<Reading> = snapshot
@@ -197,12 +197,34 @@ mod tests {
     }
 
     #[test]
+    fn simultaneous_updates_keep_every_account() {
+        let dir = temp_dir("simultaneous");
+        std::thread::scope(|scope| {
+            for n in 0..12 {
+                let dir = dir.clone();
+                scope.spawn(move || {
+                    let reading = sample_reading(&format!("gemini:{n}"), Source::Gemini, true);
+                    let store = Store::open(dir).expect("open");
+                    store.update(|s| with_reading(s, reading)).expect("update");
+                });
+            }
+        });
+        let snap = Store::open(dir.clone())
+            .expect("open")
+            .read()
+            .expect("read");
+        assert_eq!(snap.accounts.len(), 12);
+        assert_eq!(snap.accounts.iter().filter(|a| a.is_current).count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn store_file_is_private() {
         let dir = temp_dir("private");
         let store = Store::open(dir.clone()).expect("open store");
         let reading = sample_reading("claude:u1", Source::Claude, true);
         store
-            .update(|s| with_reading(s, reading, Trust::Official))
+            .update(|s| with_reading(s, reading))
             .expect("update store");
 
         let dir_mode = fs::metadata(&dir).expect("dir meta").permissions().mode() & 0o777;
@@ -244,21 +266,9 @@ mod tests {
     #[test]
     fn with_reading_updates_is_current_for_same_source_only() {
         let snap = Snapshot::empty();
-        let snap = with_reading(
-            snap,
-            sample_reading("claude:u1", Source::Claude, true),
-            Trust::Official,
-        );
-        let snap = with_reading(
-            snap,
-            sample_reading("gemini:g1", Source::Gemini, true),
-            Trust::Official,
-        );
-        let snap = with_reading(
-            snap,
-            sample_reading("claude:u2", Source::Claude, true),
-            Trust::Official,
-        );
+        let snap = with_reading(snap, sample_reading("claude:u1", Source::Claude, true));
+        let snap = with_reading(snap, sample_reading("gemini:g1", Source::Gemini, true));
+        let snap = with_reading(snap, sample_reading("claude:u2", Source::Claude, true));
 
         let c1 = snap.accounts.iter().find(|a| a.id == "claude:u1").unwrap();
         let c2 = snap.accounts.iter().find(|a| a.id == "claude:u2").unwrap();

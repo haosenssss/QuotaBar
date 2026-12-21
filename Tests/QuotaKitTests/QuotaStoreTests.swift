@@ -46,10 +46,6 @@ private actor FakeQuotaCore: QuotaCore {
         }
         return try refreshResult.get()
     }
-
-    func hook(_ action: HookAction) async throws -> HookStatus {
-        HookStatus(state: .notInstalled, settingsFound: false)
-    }
 }
 
 @Suite("QuotaStore")
