@@ -1,0 +1,28 @@
+# QuotaBar
+
+A macOS menu bar utility that shows remaining quota and reset countdowns for Claude Code and Gemini (Antigravity) accounts.
+
+## How it works
+
+- Active quota checks run strictly through the official `claude` and `agy` CLIs via `quotabar-core`.
+- No OAuth tokens are read, stored, or sent by QuotaBar.
+- Hover the menu bar icon to preview; click to pin; click a card's age to refresh manually.
+- Optional `agy` status line integration remembers multiple Gemini accounts while preserving any existing status line command.
+
+## Requirements
+
+- macOS 14 or later
+- Swift 6 / Xcode Command Line Tools
+- Rust (for `core/`)
+
+## Build and install
+
+```bash
+./build.sh
+```
+
+Installs `QuotaBar.app` into `/Applications`.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Bundled Poppins fonts are licensed under the SIL Open Font License (`Fonts/OFL.txt`).

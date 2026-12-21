@@ -175,4 +175,19 @@ struct QuotaStoreTests {
         await store.waitForRefresh(.claude)
         #expect(await core.refreshCount[.claude] == 2)
     }
+
+    @Test @MainActor func permissionChangesDoNotCauseALoad() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quotabar-chmod-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let core = FakeQuotaCore()
+        let store = QuotaStore(core: core, stateDirectory: dir)
+        defer { store.stopWatching() }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(await core.snapshotCount == 0)
+    }
 }

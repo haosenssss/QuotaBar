@@ -158,7 +158,7 @@ private final class DirectoryWatcher: @unchecked Sendable {
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
-            eventMask: [.write, .rename, .extend, .attrib],
+            eventMask: .write,
             queue: DispatchQueue.global(qos: .utility)
         )
         source.setEventHandler(handler: onEvent)
