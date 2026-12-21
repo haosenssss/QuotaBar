@@ -46,6 +46,10 @@ private actor FakeQuotaCore: QuotaCore {
         }
         return try refreshResult.get()
     }
+
+    func usage() async throws -> UsageReport {
+        .empty
+    }
 }
 
 @Suite("QuotaStore")

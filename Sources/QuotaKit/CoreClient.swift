@@ -3,6 +3,7 @@ import Foundation
 public protocol QuotaCore: Sendable {
     func snapshot() async throws -> Snapshot
     func refresh(_ source: Source) async throws -> Snapshot
+    func usage() async throws -> UsageReport
 }
 
 public enum CoreClientError: Error, Equatable, Sendable {
@@ -29,6 +30,11 @@ public struct ProcessCore: QuotaCore {
     public func refresh(_ source: Source) async throws -> Snapshot {
         let data = try await run(arguments: ["refresh", source.rawValue])
         return try decode(Snapshot.self, from: data)
+    }
+
+    public func usage() async throws -> UsageReport {
+        let data = try await run(arguments: ["usage"])
+        return try decode(UsageReport.self, from: data)
     }
 
     private func resolveExecutableURL() -> URL? {

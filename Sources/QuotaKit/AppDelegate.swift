@@ -10,6 +10,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         stateDirectory: Self.defaultStateDirectory(),
         refreshMode: preferences.refreshMode
     )
+    private lazy var usageStore = UsageStore(core: core)
     private var statusItem: StatusItemController?
     private var tickTask: Task<Void, Never>?
     private lazy var settingsWindow = makeWindow(
@@ -21,7 +22,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = StatusItemController(store: store) { [weak self] in
+        statusItem = StatusItemController(
+            store: store,
+            usageStore: usageStore,
+            preferences: preferences
+        ) { [weak self] in
             self?.showSettings()
         }
         NSWorkspace.shared.notificationCenter.addObserver(

@@ -17,6 +17,22 @@ enum Theme {
     static let claudeBrand = Color(hex: 0xD97757)
     static let geminiBrand = Color(hex: 0x6A9BCC)
 
+    static let heat0 = Color(light: 0xEFEDE5, dark: 0x32302B)
+    static let heat1 = Color(light: 0xF5D9CD, dark: 0x553529)
+    static let heat2 = Color(light: 0xEAB49E, dark: 0x8C4D37)
+    static let heat3 = Color(light: 0xD97757, dark: 0xD97757)
+    static let heat4 = Color(light: 0xA34A2C, dark: 0xF6BFA9)
+
+    static func heat(_ level: Int) -> Color {
+        switch level {
+        case 1: heat1
+        case 2: heat2
+        case 3: heat3
+        case 4...: heat4
+        default: heat0
+        }
+    }
+
     static func bar(_ level: Level) -> Color {
         switch level {
         case .ok: ok
@@ -43,6 +59,10 @@ extension Font {
 
     static func poppins(_ size: CGFloat, _ weight: PoppinsWeight = .regular) -> Font {
         .custom("Poppins-\(weight.rawValue)", fixedSize: size)
+    }
+
+    static func lora(_ size: CGFloat) -> Font {
+        .custom("Lora-Medium", fixedSize: size)
     }
 }
 

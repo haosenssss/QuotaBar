@@ -5,31 +5,46 @@ struct PanelView: View {
     private static let chromeHeight: CGFloat = 86
 
     private let store: QuotaStore?
+    private let usageStore: UsageStore?
     private let staticSnapshot: Snapshot
     private let staticRefreshing: Set<Source>
+    private let staticUsageReport: UsageReport?
+    private let staticUsageFailed: Bool
+    private let usageCalendar: Calendar
     let maxHeight: CGFloat
     private let fixedNow: Date?
     private let onRefresh: (Source) -> Void
+    private let onSelectTab: (PanelTab) -> Void
     private let onOpenSettings: () -> Void
     private let onHeightChange: (CGFloat) -> Void
 
+    @State private var activeTab: PanelTab
     @State private var listHeight: CGFloat = 0
     @State private var isHoveringSettings = false
 
     init(
         store: QuotaStore,
+        usageStore: UsageStore,
+        selectedTab: PanelTab,
         maxHeight: CGFloat,
+        onSelectTab: @escaping (PanelTab) -> Void = { _ in },
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
         self.store = store
+        self.usageStore = usageStore
         self.staticSnapshot = .empty
         self.staticRefreshing = []
+        self.staticUsageReport = nil
+        self.staticUsageFailed = false
+        self.usageCalendar = UsageSummary.localCalendar
         self.maxHeight = maxHeight
         self.fixedNow = nil
         self.onRefresh = { store.refresh($0) }
+        self.onSelectTab = onSelectTab
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
+        _activeTab = State(initialValue: selectedTab)
     }
 
     init(
@@ -37,22 +52,34 @@ struct PanelView: View {
         refreshing: Set<Source>,
         maxHeight: CGFloat,
         fixedNow: Date? = nil,
+        selectedTab: PanelTab = .quota,
+        usageReport: UsageReport? = nil,
+        usageFailed: Bool = false,
+        usageCalendar: Calendar = UsageSummary.localCalendar,
         onRefresh: @escaping (Source) -> Void,
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
         self.store = nil
+        self.usageStore = nil
         self.staticSnapshot = snapshot
         self.staticRefreshing = refreshing
+        self.staticUsageReport = usageReport
+        self.staticUsageFailed = usageFailed
+        self.usageCalendar = usageCalendar
         self.maxHeight = maxHeight
         self.fixedNow = fixedNow
         self.onRefresh = onRefresh
+        self.onSelectTab = { _ in }
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
+        _activeTab = State(initialValue: selectedTab)
     }
 
     private var currentSnapshot: Snapshot { store?.snapshot ?? staticSnapshot }
     private var currentRefreshing: Set<Source> { store?.refreshing ?? staticRefreshing }
+    private var currentUsageReport: UsageReport? { usageStore?.report ?? staticUsageReport }
+    private var hasUsageFailed: Bool { usageStore.map { $0.lastError != nil } ?? staticUsageFailed }
 
     var body: some View {
         Group {
@@ -76,38 +103,66 @@ struct PanelView: View {
     private func content(now: Date) -> some View {
         let snap = currentSnapshot
         let active = currentRefreshing
+        let headerNote = note(for: snap, now: now)
         return VStack(spacing: 0) {
-            header(snapshot: snap, now: now)
-            cardList(snapshot: snap, refreshing: active, now: now)
+            TabHeader(
+                selectedTab: activeTab,
+                noteText: headerNote.text,
+                isCriticalNote: headerNote.isCritical,
+                onSelect: { tab in
+                    activeTab = tab
+                    onSelectTab(tab)
+                }
+            )
+            tabBody(snapshot: snap, refreshing: active, now: now)
             footer
         }
     }
 
-    private func header(snapshot: Snapshot, now: Date) -> some View {
-        let lowCount = lowCurrentAccountCount(in: snapshot, now: now)
-        return HStack {
-            Text(Strings.quotaTitle)
-                .font(.poppins(14, .semibold))
-                .foregroundStyle(Theme.ink)
-            Spacer()
-            if lowCount > 0 {
-                Text(Strings.accountsLow(lowCount))
-                    .font(.poppins(11, .medium))
-                    .foregroundStyle(Theme.critical)
-            } else if let latest = latestUpdate(in: snapshot) {
-                Text(Strings.updatedAgo(latest, now: now))
-                    .font(.poppins(11))
-                    .foregroundStyle(Theme.muted)
-            }
+    private func note(for snapshot: Snapshot, now: Date) -> (text: String?, isCritical: Bool) {
+        if activeTab == .usage {
+            return (Strings.readFromThisMac, false)
         }
-        .padding(.top, 12)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+        let lowCount = lowCurrentAccountCount(in: snapshot, now: now)
+        if lowCount > 0 {
+            return (Strings.accountsLow(lowCount), true)
+        }
+        if let latest = latestUpdate(in: snapshot) {
+            return (Strings.updatedAgo(latest, now: now), false)
+        }
+        return (nil, false)
     }
 
     @ViewBuilder
-    private func cardList(snapshot: Snapshot, refreshing: Set<Source>, now: Date) -> some View {
-        let cards = VStack(spacing: 8) {
+    private func tabBody(snapshot: Snapshot, refreshing: Set<Source>, now: Date) -> some View {
+        let inner = Group {
+            if activeTab == .quota {
+                quotaCards(snapshot: snapshot, refreshing: refreshing, now: now)
+            } else {
+                UsageView(
+                    report: currentUsageReport,
+                    hasFailed: hasUsageFailed,
+                    today: now,
+                    calendar: usageCalendar
+                )
+            }
+        }
+        .id(activeTab)
+
+        if fixedNow != nil {
+            inner
+        } else {
+            ScrollView {
+                inner.onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
+            .frame(height: min(listHeight, max(120, maxHeight - Self.chromeHeight)))
+        }
+    }
+
+    private func quotaCards(snapshot: Snapshot, refreshing: Set<Source>, now: Date) -> some View {
+        VStack(spacing: 8) {
             ForEach(Source.allCases, id: \.self) { source in
                 SourceCard(
                     source: source,
@@ -120,17 +175,6 @@ struct PanelView: View {
             }
         }
         .padding(.horizontal, 12)
-
-        if fixedNow != nil {
-            cards
-        } else {
-            ScrollView {
-                cards.onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.never)
-            .frame(height: min(listHeight, max(120, maxHeight - Self.chromeHeight)))
-        }
     }
 
     private var footer: some View {

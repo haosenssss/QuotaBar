@@ -7,6 +7,7 @@ A macOS menu bar utility that shows remaining quota and reset countdowns for Cla
 - Active quota checks run strictly through the official `claude` and `agy` CLIs via `quotabar-core`.
 - No OAuth tokens are read, stored, or sent by QuotaBar.
 - Hover the menu bar icon to preview; click to pin; click a card's age to refresh manually.
+- The Usage tab counts tokens per day and model from local logs only: Claude Code, Codex, `agy`, Gemini CLI, OpenCode and pi.
 - Each Gemini account is recognized by the address `agy login --status` reports, and stays listed after you switch.
 
 ## Requirements
@@ -25,4 +26,4 @@ Installs `QuotaBar.app` into `/Applications`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Bundled Poppins fonts are licensed under the SIL Open Font License (`Fonts/OFL.txt`).
+MIT — see [LICENSE](LICENSE). The bundled Poppins and Lora fonts are licensed under the SIL Open Font License (`Fonts/OFL.txt`, `Fonts/OFL-Lora.txt`).

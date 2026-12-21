@@ -19,7 +19,10 @@ struct RenderTests {
             let url = fonts.appendingPathComponent("Poppins-\(weight).ttf")
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
+        let loraURL = fonts.appendingPathComponent("lora-500.woff2")
+        CTFontManagerRegisterFontsForURL(loraURL as CFURL, .process, nil)
         #expect(NSFont(name: "Poppins-SemiBold", size: 12) != nil)
+        #expect(NSFont(name: "Lora-Medium", size: 38) != nil)
     }
 
     @Test func rendersPanel() async throws {
@@ -68,6 +71,96 @@ struct RenderTests {
             try darkData.write(to: folder.appendingPathComponent("dark.png"))
             try statesData.write(to: folder.appendingPathComponent("states.png"))
         }
+    }
+
+    @Test func rendersUsage() async throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let today = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 12))!
+        let report = sampleUsageReport(today: today, calendar: cal)
+
+        let lightData = try render(
+            PanelView(
+                snapshot: .empty,
+                refreshing: [],
+                maxHeight: 900,
+                fixedNow: today,
+                selectedTab: .usage,
+                usageReport: report,
+                usageCalendar: cal,
+                onRefresh: { _ in },
+                onOpenSettings: {}
+            ),
+            width: PanelView.width,
+            dark: false
+        )
+        await Task.yield()
+        let darkData = try render(
+            PanelView(
+                snapshot: .empty,
+                refreshing: [],
+                maxHeight: 900,
+                fixedNow: today,
+                selectedTab: .usage,
+                usageReport: report,
+                usageCalendar: cal,
+                onRefresh: { _ in },
+                onOpenSettings: {}
+            ),
+            width: PanelView.width,
+            dark: true
+        )
+        await Task.yield()
+        let emptyData = try render(
+            PanelView(
+                snapshot: .empty,
+                refreshing: [],
+                maxHeight: 900,
+                fixedNow: today,
+                selectedTab: .usage,
+                usageReport: .empty,
+                usageCalendar: cal,
+                onRefresh: { _ in },
+                onOpenSettings: {}
+            ),
+            width: PanelView.width,
+            dark: false
+        )
+
+        #expect(!lightData.isEmpty)
+        #expect(!darkData.isEmpty)
+        #expect(!emptyData.isEmpty)
+
+        if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
+            let folder = URL(fileURLWithPath: dir)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try lightData.write(to: folder.appendingPathComponent("usage-light.png"))
+            try darkData.write(to: folder.appendingPathComponent("usage-dark.png"))
+            try emptyData.write(to: folder.appendingPathComponent("usage-empty.png"))
+        }
+    }
+
+    private func sampleUsageReport(today: Date, calendar: Calendar) -> UsageReport {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+
+        // Made-up numbers, enough to fill the heatmap and the list of models.
+        let models: [(name: String, tokens: Int, everyDays: Int)] = [
+            ("Opus 5.5", 420_000, 1), ("Gemini 4 Neon", 310_000, 2), ("Sonnet 5.5", 180_000, 3),
+            ("Kimi K3", 150_000, 4), ("Gemini 4 Hydrogen", 120_000, 5), ("Haiku 5.5", 60_000, 4),
+            ("Fable 5.1", 90_000, 7), ("GLM 5", 50_000, 9), ("Opus 5", 40_000, 11),
+        ]
+        let days = (0..<180).compactMap { offset -> UsageReport.Day? in
+            let isDayOff = offset % 7 == 3 || (offset > 45 && offset % 5 < 2)
+            guard !isDayOff, let date = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let factor = (offset * 7) % 10 + 1
+            let used = models.filter { offset % $0.everyDays == 0 }.map { ($0.name, $0.tokens * factor) }
+            return UsageReport.Day(day: formatter.string(from: date), models: Dictionary(uniqueKeysWithValues: used))
+        }
+        return UsageReport(schema: 1, generatedAt: today, days: days)
     }
 
     private func render(_ view: some View, width: CGFloat, dark: Bool) throws -> Data {

@@ -8,6 +8,8 @@ final class StatusItemController: NSObject {
     private static let screenMargin: CGFloat = 8
 
     private let store: QuotaStore
+    private let usageStore: UsageStore
+    private let preferences: Preferences
     private let openSettings: () -> Void
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let panel = HoverPanel()
@@ -16,8 +18,15 @@ final class StatusItemController: NSObject {
     private var timer: Task<Void, Never>?
     private var outsideClicks: Any?
 
-    init(store: QuotaStore, openSettings: @escaping () -> Void) {
+    init(
+        store: QuotaStore,
+        usageStore: UsageStore,
+        preferences: Preferences,
+        openSettings: @escaping () -> Void
+    ) {
         self.store = store
+        self.usageStore = usageStore
+        self.preferences = preferences
         self.openSettings = openSettings
         super.init()
         panel.onCancel = { [weak self] in self?.handle(.dismissed) }
@@ -101,6 +110,9 @@ final class StatusItemController: NSObject {
     private func showPanel() {
         guard let screen = item.button?.window?.screen ?? NSScreen.main else { return }
         store.panelOpened()
+        if preferences.selectedTab == .usage {
+            usageStore.loadIfNeeded()
+        }
         let height = screen.visibleFrame.height - Self.gap - Self.screenMargin
         let content = NSView(frame: NSRect(x: 0, y: 0, width: PanelView.width, height: height))
         let host = FirstClickHostingView(rootView: panelView(maxHeight: height))
@@ -121,7 +133,15 @@ final class StatusItemController: NSObject {
     private func panelView(maxHeight: CGFloat) -> PanelView {
         PanelView(
             store: store,
+            usageStore: usageStore,
+            selectedTab: preferences.selectedTab,
             maxHeight: maxHeight,
+            onSelectTab: { [weak self] tab in
+                self?.preferences.selectedTab = tab
+                if tab == .usage {
+                    self?.usageStore.loadIfNeeded()
+                }
+            },
             onOpenSettings: { [weak self] in
                 self?.handle(.dismissed)
                 self?.openSettings()

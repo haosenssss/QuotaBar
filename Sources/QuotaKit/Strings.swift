@@ -3,12 +3,28 @@ import Foundation
 enum Strings {
     static let appName = "QuotaBar"
     static let quotaTitle = "Quota"
+    static let usageTitle = "Usage"
     static let settings = "Settings"
     static let quit = "Quit"
     static let refreshHelp = "Refresh"
     static let currentAccount = "Current account"
     static let noDataYet = "No data yet"
     static let couldNotRefresh = "couldn't refresh"
+
+    static let readFromThisMac = "Read from this Mac"
+    static let readingLogs = "Reading logs on this Mac…"
+    static let couldNotReadLogs = "Could not read the logs on this Mac"
+    static let noUsageRecorded = "No usage recorded on this Mac yet"
+    static let usageSubtitle = "Past 6 months, repeated cache reads not counted"
+    static let millionTokens = "million tokens"
+    static let tokensUnit = "tokens"
+    static let todayLabel = "Today"
+    static let sevenDaysLabel = "7 days"
+    static let thirtyDaysLabel = "30 days"
+    static let longestStreakLabel = "Longest streak"
+    static let lessLabel = "Less"
+    static let moreLabel = "More"
+    static let noUsage = "No usage"
 
     static let backgroundRefresh = "Background refresh"
     static let automatic = "Automatic"
@@ -110,5 +126,67 @@ enum Strings {
 
     private static func plural(_ count: Int, _ unit: String) -> String {
         count == 1 ? "1 \(unit)" : "\(count) \(unit)s"
+    }
+
+    static func abbreviateTokens(_ count: Int) -> String {
+        let locale = Locale(identifier: "en_US_POSIX")
+        if count >= 100_000_000 {
+            return String(format: "%.0fM", locale: locale, Double(count) / 1_000_000)
+        }
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", locale: locale, Double(count) / 1_000_000)
+        }
+        if count >= 1_000 {
+            return "\(Int((Double(count) / 1_000).rounded()))K"
+        }
+        return "\(count)"
+    }
+
+    static func sharePercent(_ share: Double) -> String {
+        if share < 0.01 { return "<1%" }
+        return "\(Int((share * 100).rounded()))%"
+    }
+
+    static func headlineTotal(_ total: Int) -> (value: String, unit: String) {
+        if total >= 1_000_000 {
+            return ("\(Int((Double(total) / 1_000_000).rounded()))", millionTokens)
+        }
+        return (abbreviateTokens(total), tokensUnit)
+    }
+
+    static func hoverSummary(for cell: UsageSummary.Cell, calendar: Calendar) -> String {
+        let day = formatDate(cell.date, calendar: calendar)
+        guard cell.tokens > 0 else { return "\(day) · \(noUsage)" }
+        let amount = abbreviateTokens(cell.tokens)
+        if let model = cell.topModel {
+            return "\(day) · \(amount) · mostly \(model)"
+        }
+        return "\(day) · \(amount)"
+    }
+
+    static func heatmapAccessibility(activeDays: Int, longestStreak: Int) -> String {
+        "Activity heatmap for the past 6 months, \(plural(activeDays, "active day")), longest streak \(plural(longestStreak, "day"))"
+    }
+
+    static func modelAccessibility(_ model: UsageSummary.ModelShare) -> String {
+        "\(model.name), \(abbreviateTokens(model.tokens)) tokens, \(sharePercent(model.share))"
+    }
+
+    static func shortMonth(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM"
+        return formatter.string(from: date)
+    }
+
+    private static func formatDate(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d, yyyy"
+        return formatter.string(from: date)
     }
 }
