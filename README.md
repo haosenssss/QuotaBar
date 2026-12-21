@@ -38,7 +38,8 @@ Nine services, any number of accounts, one macOS menu bar panel.
 
 ## At a glance
 
-- **Menu bar:** two bars for the 5-hour and weekly limits you used last, and a red dot when an account has less than 10% left.
+- **Menu bar:** two bars for the 5-hour and weekly limits you used last, and a red dot when an account could not be updated.
+- **Colors:** every bar moves from green over yellow and orange to red as its limit runs out.
 - **Panel:** hover to look, click to keep it open, click a card's age to refresh it.
 - **Accounts:** several per service, side by side. Adding one never touches the sign-in you already use.
 - **Usage:** six months of tokens per day and model, read from the local logs of Claude Code, Codex, `agy`, Gemini CLI, OpenCode and pi.

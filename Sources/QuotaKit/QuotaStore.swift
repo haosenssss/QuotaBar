@@ -16,6 +16,10 @@ public final class QuotaStore {
     public var hasCopiedKey: Bool { clipboard.hasActiveCopy }
     public private(set) var lastOpened: Date?
     public private(set) var lastCoreError: String?
+    public var hasUpdateFailure: Bool {
+        lastCoreError != nil || snapshot.failingAccountCount > 0
+            || (keysLoadFailed && snapshot.accounts.contains { $0.source.isKeySource })
+    }
     public var refreshMode: RefreshMode
 
     /// A core that cannot run cannot record its failures either, so the pause is kept here.

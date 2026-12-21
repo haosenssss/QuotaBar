@@ -66,7 +66,6 @@ struct CLIAccountTests {
         )
         let withCodex = Snapshot(schema: 1, accounts: [codexAccount], sources: [])
         #expect(PanelView.visibleSources(in: withCodex) == [.claude, .codex, .gemini])
-        #expect(withCodex.lowAccountCount(now: now, countingOtherModels: false) == 1)
     }
 
     @Test @MainActor func codexIsRefreshedWithoutAnAccount() async {

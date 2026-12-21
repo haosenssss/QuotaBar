@@ -142,12 +142,17 @@ struct AccountsSection: View {
                 }
             }
         } else if account.isManaged {
-            SettingsActionButton(
-                title: Strings.remove,
-                accessibilityLabel: Strings.removeAccount(address),
-                disabled: isRemoving
-            ) {
-                pendingRemoval = account
+            HStack(spacing: 6) {
+                if account.lastError == .signedOut {
+                    signInButton(account, address: address, isRemoving: isRemoving)
+                }
+                SettingsActionButton(
+                    title: Strings.remove,
+                    accessibilityLabel: Strings.removeAccount(address),
+                    disabled: isRemoving
+                ) {
+                    pendingRemoval = account
+                }
             }
         } else if account.isCurrent {
             Text(Strings.signedInWithCLI(account.source))
@@ -156,13 +161,7 @@ struct AccountsSection: View {
                 .fixedSize()
         } else {
             HStack(spacing: 6) {
-                SettingsActionButton(
-                    title: Strings.signIn,
-                    accessibilityLabel: Strings.signInAccount(address),
-                    disabled: store.isAddingAccount || isRemoving
-                ) {
-                    Self.startSignIn(for: account.source, flow: addFlow, store: store)
-                }
+                signInButton(account, address: address, isRemoving: isRemoving)
                 SettingsActionButton(
                     title: Strings.remove,
                     accessibilityLabel: Strings.removeAccount(address),
@@ -171,6 +170,16 @@ struct AccountsSection: View {
                     store.removeAccount(id: account.id)
                 }
             }
+        }
+    }
+
+    private func signInButton(_ account: Account, address: String, isRemoving: Bool) -> some View {
+        SettingsActionButton(
+            title: Strings.signIn,
+            accessibilityLabel: Strings.signInAccount(address),
+            disabled: store.isAddingAccount || isRemoving
+        ) {
+            Self.startSignIn(for: account.source, flow: addFlow, store: store)
         }
     }
 

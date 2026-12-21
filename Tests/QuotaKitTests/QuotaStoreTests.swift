@@ -106,6 +106,36 @@ private actor FakeQuotaCore: QuotaCore {
 
 @Suite("QuotaStore")
 struct QuotaStoreTests {
+    @Test @MainActor func usedUpQuotaIsNoFailureButABrokenUpdateIs() async {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func snapshot(error: SourceError?) -> Snapshot {
+            Snapshot(schema: 1, accounts: [
+                Account(
+                    id: "claude:a", source: .claude, readAt: now, changedAt: now, isCurrent: true, lastError: error,
+                    windows: [Window(kind: .weekly, usedPercent: 100, resetsAt: now.addingTimeInterval(3_600))]
+                ),
+            ], sources: [])
+        }
+        let core = FakeQuotaCore()
+        let store = QuotaStore(core: core, keyStore: EmptyKeyStore(), now: { now })
+
+        await core.setSnapshotResult(.success(snapshot(error: nil)))
+        await store.load()
+        #expect(!store.hasUpdateFailure)
+
+        await core.setSnapshotResult(.success(snapshot(error: .timedOut)))
+        await store.load()
+        #expect(store.hasUpdateFailure)
+
+        await core.setSnapshotResult(.failure(FakeError.boom))
+        await store.load()
+        #expect(store.hasUpdateFailure)
+
+        await core.setSnapshotResult(.success(snapshot(error: nil)))
+        await store.load()
+        #expect(!store.hasUpdateFailure)
+    }
+
     @Test @MainActor func secondRefreshWhileRunningIsIgnored() async {
         let core = FakeQuotaCore()
         let updated = Snapshot(

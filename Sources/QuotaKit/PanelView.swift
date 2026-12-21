@@ -138,9 +138,13 @@ struct PanelView: View {
         if activeTab == .usage {
             return (Strings.readFromThisMac, false)
         }
-        let lowCount = snapshot.lowAccountCount(now: now, countingOtherModels: showsOtherModels)
-        if lowCount > 0 {
-            return (Strings.accountsLow(lowCount), true)
+        // Says what the red dot in the menu bar is about.
+        let failingCount = snapshot.failingAccountCount
+        if failingCount > 0 {
+            return (Strings.accountsNotUpdated(failingCount), true)
+        }
+        if store?.hasUpdateFailure == true {
+            return (Strings.couldNotRefresh, true)
         }
         if let latest = latestUpdate(in: snapshot) {
             return (Strings.updatedAgo(latest, now: now), false)

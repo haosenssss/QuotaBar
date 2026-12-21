@@ -83,6 +83,22 @@ struct WindowDisplayTests {
         #expect(WindowDisplay(unstarted, now: now).countdown == "Not started")
     }
 
+    @Test func quotaColorChangesAllTheWay() {
+        func channels(_ hex: UInt32) -> [Double] { [16, 8, 0].map { Double(hex >> $0 & 0xFF) } }
+        func difference(_ a: UInt32, _ b: UInt32) -> Double {
+            zip(channels(a), channels(b)).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot()
+        }
+        for step in stride(from: 0.0, to: 1.0, by: 0.2) {
+            let (lower, upper) = (Theme.quotaHex(step), Theme.quotaHex(step + 0.2))
+            #expect(difference(lower.light, upper.light) > 30, "light, from \(step)")
+            #expect(difference(lower.dark, upper.dark) > 30, "dark, from \(step)")
+        }
+        #expect(Theme.quotaHex(0).light == 0xB23A2A)
+        #expect(Theme.quotaHex(1).dark == 0x7FB26F)
+        #expect(Theme.quotaHex(-1) == Theme.quotaHex(0))
+        #expect(Theme.quotaHex(2) == Theme.quotaHex(1))
+    }
+
     @Test func levelThresholds() {
         let future = now.addingTimeInterval(3600)
         #expect(WindowDisplay(Window(kind: .fiveHour, usedPercent: 91.0, resetsAt: future), now: now).level == .critical)

@@ -37,11 +37,10 @@ final class StatusItemController: NSObject {
     }
 
     func updateIcon(now: Date = Date()) {
-        let snapshot = store.snapshot
-        item.button?.image = StatusIcon.image(for: snapshot, now: now)
-        let lowCount = snapshot.lowAccountCount(now: now, countingOtherModels: preferences.showsOtherModels)
-        badge.isHidden = lowCount == 0
-        item.button?.setAccessibilityLabel(StatusIcon.accessibilitySummary(lowCount: lowCount))
+        item.button?.image = StatusIcon.image(for: store.snapshot, now: now)
+        let hasFailure = store.hasUpdateFailure
+        badge.isHidden = !hasFailure
+        item.button?.setAccessibilityLabel(StatusIcon.accessibilitySummary(hasFailure: hasFailure))
     }
 
     private func setUpButton() {

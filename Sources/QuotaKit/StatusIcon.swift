@@ -14,8 +14,8 @@ enum StatusIcon {
         return image
     }
 
-    static func accessibilitySummary(lowCount: Int) -> String {
-        lowCount > 0 ? "\(Strings.appName), \(Strings.accountsLow(lowCount))" : Strings.appName
+    static func accessibilitySummary(hasFailure: Bool) -> String {
+        hasFailure ? "\(Strings.appName), \(Strings.couldNotRefresh)" : Strings.appName
     }
 
     private static func primaryFractions(in snapshot: Snapshot, now: Date) -> (fiveHour: Double?, weekly: Double?) {

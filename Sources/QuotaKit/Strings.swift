@@ -181,8 +181,8 @@ enum Strings {
         }
     }
 
-    static func accountsLow(_ count: Int) -> String {
-        count == 1 ? "1 account low" : "\(count) accounts low"
+    static func accountsNotUpdated(_ count: Int) -> String {
+        count == 1 ? "1 account not updated" : "\(count) accounts not updated"
     }
 
     static func updatedAgo(_ date: Date, now: Date) -> String {

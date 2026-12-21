@@ -14,7 +14,7 @@ struct QuotaRow: View {
                 .foregroundStyle(Theme.ink)
                 .frame(width: 56, alignment: .leading)
 
-            progressBar(fraction: display.fraction, color: Theme.bar(display.level))
+            progressBar(fraction: display.fraction, color: Theme.quota(display.fraction))
                 .opacity(dim)
 
             percentLabel(display: display)

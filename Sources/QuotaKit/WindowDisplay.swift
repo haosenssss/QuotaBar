@@ -12,13 +12,12 @@ extension Window {
 }
 
 extension Snapshot {
-    /// Accounts with a nearly used up window. Folded quota does not count: it would warn about something hidden.
-    func lowAccountCount(now: Date, countingOtherModels: Bool) -> Int {
-        accounts.filter { account in
-            account.isActive && account.windows.contains {
-                (countingOtherModels || $0.group != Window.otherModelsGroup)
-                    && WindowDisplay($0, now: now).level == .critical
-            }
+    /// Accounts whose last update failed. A tool that is not installed has nothing to connect to.
+    var failingAccountCount: Int {
+        func isFailure(_ error: SourceError?) -> Bool { error != nil && error != .notInstalled }
+        let failingSources = Set(sources.filter { isFailure($0.lastError) }.map(\.source))
+        return accounts.filter {
+            $0.isActive && (isFailure($0.lastError) || failingSources.contains($0.source))
         }.count
     }
 }

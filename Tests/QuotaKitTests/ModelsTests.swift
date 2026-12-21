@@ -90,47 +90,34 @@ struct ModelsTests {
         #expect(account.lastError == nil)
     }
 
-    @Test func managedAccountsCountAsLow() {
+    @Test func onlyFailedUpdatesAreCounted() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let managedLow = Account(
-            id: "gemini:work@example.com",
-            source: .gemini,
-            label: "work@example.com",
-            readAt: now,
-            changedAt: now,
-            isCurrent: false,
-            isManaged: true,
-            windows: [
-                Window(group: "gemini", kind: .fiveHour, usedPercent: 95, resetsAt: now.addingTimeInterval(3_600)),
-            ]
-        )
-        let rememberedLow = Account(
-            id: "gemini:old@example.com",
-            source: .gemini,
-            label: "old@example.com",
-            readAt: now.addingTimeInterval(-86_400),
-            changedAt: now.addingTimeInterval(-86_400),
-            isCurrent: false,
-            isManaged: false,
-            windows: [
-                Window(group: "gemini", kind: .fiveHour, usedPercent: 98, resetsAt: now.addingTimeInterval(3_600)),
-            ]
-        )
-        let snapshot = Snapshot(schema: 1, accounts: [managedLow, rememberedLow], sources: [])
-        #expect(snapshot.lowAccountCount(now: now, countingOtherModels: false) == 1)
-    }
-
-    @Test func foldedModelsDoNotRaiseAnAlert() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let windows = [("gemini", 20.0), ("thirdParty", 97.0)].map {
-            Window(group: $0.0, kind: .weekly, usedPercent: $0.1, resetsAt: now.addingTimeInterval(3600))
+        func account(
+            _ id: String, _ source: Source, error: SourceError? = nil, isManaged: Bool = true, used: Double = 20
+        ) -> Account {
+            Account(
+                id: id, source: source, label: id, readAt: now, changedAt: now, isCurrent: false, isManaged: isManaged,
+                lastError: error, windows: [Window(kind: .weekly, usedPercent: used, resetsAt: now + 3_600)]
+            )
         }
-        let account = Account(
-            id: "gemini:a", source: .gemini, label: nil, readAt: now, changedAt: now, isCurrent: true, windows: windows
-        )
-        let snapshot = Snapshot(schema: 1, accounts: [account], sources: [])
-        #expect(snapshot.lowAccountCount(now: now, countingOtherModels: false) == 0)
-        #expect(snapshot.lowAccountCount(now: now, countingOtherModels: true) == 1)
+        func status(_ source: Source, _ error: SourceError?) -> SourceStatus {
+            SourceStatus(
+                source: source, isInstalled: error != .notInstalled, failures: error == nil ? 0 : 1,
+                lastAttemptAt: now, lastSuccessAt: nil, lastError: error
+            )
+        }
+        func count(_ accounts: [Account], _ sources: [SourceStatus] = []) -> Int {
+            Snapshot(schema: 1, accounts: accounts, sources: sources).failingAccountCount
+        }
+
+        #expect(count([account("a", .gemini, used: 100)], [status(.gemini, nil)]) == 0, "used up is not a failure")
+        #expect(count([account("a", .gemini, error: .timedOut), account("b", .gemini)]) == 1)
+        #expect(count([account("a", .gemini, error: .signedOut)]) == 1)
+        #expect(count([account("a", .kimi), account("b", .kimi), account("c", .glm)], [status(.kimi, .failed)]) == 2)
+        #expect(count([account("a", .kimi, error: .failed)], [status(.kimi, .failed)]) == 1, "counted once")
+        #expect(count([account("a", .gemini, error: .failed, isManaged: false)]) == 0, "only remembered")
+        #expect(count([], [status(.codex, .signedOut), status(.claude, .failed)]) == 0, "nothing on screen")
+        #expect(count([account("a", .codex)], [status(.codex, .notInstalled)]) == 0)
     }
 
     @Test func accountOrderIsStable() {

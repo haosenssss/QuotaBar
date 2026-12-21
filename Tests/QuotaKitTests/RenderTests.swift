@@ -143,6 +143,28 @@ struct RenderTests {
         }
     }
 
+    @Test func rendersEveryQuotaColor() throws {
+        let now = Self.fixedNow
+        let rows = VStack(spacing: 6) {
+            ForEach(0..<21) { step in
+                QuotaRow(
+                    window: Window(kind: .weekly, usedPercent: Double(step) * 5, resetsAt: now.addingTimeInterval(90_000)),
+                    now: now
+                )
+            }
+        }
+        .padding(16)
+        .background(Theme.card)
+        for dark in [false, true] {
+            let data = try render(rows, width: 348, dark: dark)
+            #expect(!data.isEmpty)
+            guard let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty else { continue }
+            let folder = URL(fileURLWithPath: dir)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: folder.appendingPathComponent("quota-colors-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     @Test func rendersSettings() async throws {
         let now = Self.fixedNow
         let accounts = [
@@ -164,6 +186,7 @@ struct RenderTests {
                 changedAt: now.addingTimeInterval(-120),
                 isCurrent: false,
                 isManaged: true,
+                lastError: .signedOut,
                 windows: []
             ),
             Account(
