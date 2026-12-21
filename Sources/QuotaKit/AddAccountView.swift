@@ -34,6 +34,7 @@ struct AddAccountView: View {
 
     @State private var keyInput: String
     @State private var hoveredID: String?
+    @FocusState private var isKeyFieldFocused: Bool
 
     init(store: QuotaStore, flow: AddAccountFlow, initialKeyInput: String = "") {
         self.store = store
@@ -214,6 +215,8 @@ struct AddAccountView: View {
                 .background(Theme.bg, in: .rect(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
                 .disabled(store.isAddingAccount)
+                .focused($isKeyFieldFocused)
+                .onAppear { isKeyFieldFocused = true }
                 .onSubmit { submitKey(for: source) }
             keyControls(for: source)
             errorMessageView

@@ -29,6 +29,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if let resources = Bundle.main.resourceURL {
             Font.registerLora(in: resources.appendingPathComponent("Fonts"))
         }
+        NSApplication.shared.mainMenu = MainMenu.make()
         statusItem = StatusItemController(
             store: store,
             usageStore: usageStore,
