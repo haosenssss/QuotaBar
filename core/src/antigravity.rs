@@ -9,26 +9,46 @@ use crate::model::{Kind, Reading, Snapshot, Source, Window};
 use crate::process::Command;
 
 pub const CLI_TIMEOUT: Duration = Duration::from_secs(60);
+pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const UNNAMED_ACCOUNT_ID: &str = "gemini:unknown";
 
-pub fn usage_command(program: &Path) -> Command {
-    command(program, &["usage", "--json"])
+pub fn usage_command(program: &Path, home: Option<&Path>) -> Command {
+    command(program, &["usage", "--json"], home, CLI_TIMEOUT, false)
 }
 
-pub fn account_command(program: &Path) -> Command {
-    command(program, &["login", "--status"])
+pub fn account_command(program: &Path, home: Option<&Path>) -> Command {
+    command(program, &["login", "--status"], home, CLI_TIMEOUT, false)
 }
 
-fn command(program: &Path, arguments: &[&str]) -> Command {
+pub fn login_command(program: &Path, home: &Path) -> Command {
+    command(program, &["login"], Some(home), LOGIN_TIMEOUT, true)
+}
+
+fn command(
+    program: &Path,
+    arguments: &[&str],
+    home: Option<&Path>,
+    timeout: Duration,
+    allows_browser: bool,
+) -> Command {
+    let mut environment = vec![(
+        "AGY_CLI_DISABLE_AUTO_UPDATE".to_string(),
+        "true".to_string(),
+    )];
+    if let Some(dir) = home {
+        environment.push(("HOME".to_string(), dir.to_string_lossy().into_owned()));
+    }
     Command {
         program: program.to_path_buf(),
         arguments: arguments.iter().map(|a| a.to_string()).collect(),
-        environment: vec![(
-            "AGY_CLI_DISABLE_AUTO_UPDATE".to_string(),
-            "true".to_string(),
-        )],
-        timeout: CLI_TIMEOUT,
+        environment,
+        timeout,
+        allows_browser,
     }
+}
+
+pub fn account_id(address: &str) -> String {
+    format!("gemini:{}", address.to_lowercase())
 }
 
 /// Reads "Signed in as a@b.com (Google OAuth)."; other ways to sign in have no address.
@@ -40,15 +60,16 @@ pub fn parse_account(status: &str) -> Option<String> {
 
 pub fn reading(account: Option<String>, windows: Vec<Window>, now: i64) -> Reading {
     Reading {
-        id: account.as_ref().map_or_else(
-            || UNNAMED_ACCOUNT_ID.to_string(),
-            |address| format!("gemini:{}", address.to_lowercase()),
-        ),
+        id: account
+            .as_deref()
+            .map_or_else(|| UNNAMED_ACCOUNT_ID.to_string(), account_id),
         source: Source::Gemini,
         label: account,
         read_at: now,
         changed_at: now,
         is_current: true,
+        is_managed: false,
+        last_error: None,
         windows,
     }
 }

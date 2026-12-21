@@ -5,6 +5,7 @@ pub mod locate;
 pub mod merge;
 pub mod model;
 pub mod process;
+pub mod profiles;
 pub mod refresh;
 pub mod store;
 pub mod usage;

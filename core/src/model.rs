@@ -46,6 +46,11 @@ pub struct Reading {
     pub read_at: i64,
     pub changed_at: i64,
     pub is_current: bool,
+    #[serde(default)]
+    pub is_managed: bool,
+    /// Why the last query of this account failed, while others may have worked.
+    #[serde(default)]
+    pub last_error: Option<Failure>,
     pub windows: Vec<Window>,
 }
 

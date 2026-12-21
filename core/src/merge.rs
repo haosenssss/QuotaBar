@@ -29,6 +29,8 @@ pub fn merge(old: Option<&Reading>, new: &Reading) -> Reading {
         read_at: new.read_at,
         changed_at,
         is_current: new.is_current,
+        is_managed: new.is_managed,
+        last_error: new.last_error,
         windows,
     }
 }
@@ -88,6 +90,8 @@ mod tests {
             read_at,
             changed_at,
             is_current: true,
+            is_managed: false,
+            last_error: None,
             windows,
         }
     }

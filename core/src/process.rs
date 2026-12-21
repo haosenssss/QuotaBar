@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as StdCommand, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,6 +31,25 @@ const SIGNED_OUT_PHRASES: [&str; 7] = [
 ];
 
 static SANDBOX_COUNTER: AtomicU64 = AtomicU64::new(0);
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_term(_: libc::c_int) {
+    CANCELLED.store(true, Ordering::Relaxed);
+}
+
+pub fn install_term_handler() {
+    // SAFETY: handle_term only performs an atomic store, which is async-signal-safe.
+    unsafe {
+        libc::signal(
+            libc::SIGTERM,
+            handle_term as *const () as libc::sighandler_t,
+        );
+    }
+}
+
+pub fn is_cancelled() -> bool {
+    CANCELLED.load(Ordering::Relaxed)
+}
 
 #[derive(Debug, Clone)]
 pub struct Command {
@@ -38,6 +57,7 @@ pub struct Command {
     pub arguments: Vec<String>,
     pub environment: Vec<(String, String)>,
     pub timeout: Duration,
+    pub allows_browser: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,15 +69,20 @@ pub struct Output {
 struct SandboxDir(PathBuf);
 
 impl SandboxDir {
-    fn new() -> io::Result<Self> {
+    fn new(allows_browser: bool) -> io::Result<Self> {
         let id = SANDBOX_COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = env::temp_dir().join(format!("quotabar-run-{}-{}", std::process::id(), id));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir(&dir)?;
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
-        // Stub browser launchers so signed-out CLIs cannot pop open a browser window.
-        write_stub(&dir.join("open"))?;
-        write_stub(&dir.join("xdg-open"))?;
+        let opener = if allows_browser {
+            browser_script()
+        } else {
+            // A signed-out CLI must not pop open a browser window by itself.
+            "#!/bin/sh\nexit 1\n".to_string()
+        };
+        write_script(&dir.join("open"), &opener)?;
+        write_script(&dir.join("xdg-open"), &opener)?;
         Ok(Self(dir))
     }
 
@@ -72,13 +97,29 @@ impl Drop for SandboxDir {
     }
 }
 
-fn write_stub(path: &Path) -> io::Result<()> {
-    fs::write(path, "#!/bin/sh\nexit 1\n")?;
+fn write_script(path: &Path, text: &str) -> io::Result<()> {
+    fs::write(path, text)?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
 }
 
+/// Signing in runs with another HOME, which a browser started from it must not inherit.
+fn browser_script() -> String {
+    let variables: Vec<String> = ["HOME", "USER", "PATH"]
+        .iter()
+        .filter_map(|name| Some(format!("{name}={}", shell_quote(&env::var(name).ok()?))))
+        .collect();
+    format!(
+        "#!/bin/sh\nexec /usr/bin/env -i {} open \"$@\"\n",
+        variables.join(" ")
+    )
+}
+
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
 pub fn run(command: &Command) -> Result<Output, Failure> {
-    let sandbox = SandboxDir::new().map_err(|_| Failure::Failed)?;
+    let sandbox = SandboxDir::new(command.allows_browser).map_err(|_| Failure::Failed)?;
     let mut child = spawn_child(command, sandbox.path())?;
     let stdout = child.stdout.take().ok_or(Failure::Failed)?;
     let stderr = child.stderr.take().ok_or(Failure::Failed)?;
@@ -198,6 +239,10 @@ impl Drain {
 fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<ExitStatus, Failure> {
     let deadline = Instant::now() + timeout;
     loop {
+        if is_cancelled() {
+            terminate_group(child);
+            return Err(Failure::TimedOut);
+        }
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) => {
@@ -241,24 +286,13 @@ fn terminate_group(child: &mut Child) {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::Duration;
-
     use super::*;
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(name: &str) -> PathBuf {
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "quotabar-proc-{}-{}-{}",
-            name,
-            std::process::id(),
-            id
-        ));
+        let dir = env::temp_dir().join(format!("quotabar-proc-{name}-{}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
@@ -279,6 +313,7 @@ mod tests {
             arguments: vec!["-c".to_string(), body.to_string()],
             environment: vec![],
             timeout,
+            allows_browser: false,
         }
     }
 
@@ -355,6 +390,7 @@ mod tests {
                 ("CLAUDE_CODE_FOO".to_string(), "bar".to_string()),
             ],
             timeout: Duration::from_secs(30),
+            allows_browser: false,
         };
         let out = run(&cmd).expect("run inspect");
         let lines: std::collections::HashMap<&str, &str> = out

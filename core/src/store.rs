@@ -20,6 +20,10 @@ impl Store {
         Ok(Self { dir })
     }
 
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn read(&self) -> io::Result<Snapshot> {
         let _lock = self.lock()?;
         self.read_unlocked()
@@ -177,6 +181,8 @@ mod tests {
             read_at: 1797844771,
             changed_at: 1797844771,
             is_current,
+            is_managed: false,
+            last_error: None,
             windows: vec![Window {
                 group: None,
                 kind: Kind::FiveHour,

@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use quotabar_core::claude;
 use quotabar_core::model::{Snapshot, Source};
+use quotabar_core::profiles;
 use quotabar_core::refresh;
 use quotabar_core::store::{Store, with_reading};
 use quotabar_core::usage;
@@ -22,9 +23,13 @@ fn main() -> ExitCode {
         ["snapshot"] => print_json(run_snapshot()),
         ["refresh", "claude"] => print_json(run_refresh(Source::Claude)),
         ["refresh", "gemini"] => print_json(run_refresh(Source::Gemini)),
+        ["account", "add", "gemini"] => run_account_add_gemini(),
+        ["account", "remove", id] => print_json(run_account_remove(id)),
         ["usage"] => print_json(usage::run(&home_dir(), &state_dir())),
         _ => {
-            eprintln!("usage: quotabar-core snapshot | refresh claude|gemini | usage");
+            eprintln!(
+                "usage: quotabar-core snapshot | refresh claude|gemini | account add gemini | account remove <id> | usage"
+            );
             ExitCode::from(2)
         }
     }
@@ -73,4 +78,26 @@ fn run_snapshot() -> io::Result<Snapshot> {
 fn run_refresh(source: Source) -> io::Result<Snapshot> {
     let store = Store::open(state_dir())?;
     refresh::refresh(&store, source)
+}
+
+fn run_account_add_gemini() -> ExitCode {
+    let store = match Store::open(state_dir()) {
+        Ok(store) => store,
+        Err(err) => {
+            eprintln!("quotabar-core: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    match profiles::add_gemini(&store) {
+        Ok(snap) => print_json(Ok(snap)),
+        Err(err) => {
+            eprintln!("{}", err.as_str());
+            ExitCode::from(3)
+        }
+    }
+}
+
+fn run_account_remove(id: &str) -> io::Result<Snapshot> {
+    let store = Store::open(state_dir())?;
+    profiles::remove(&store, id)
 }

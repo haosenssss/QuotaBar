@@ -39,6 +39,7 @@ pub fn command(program: PathBuf) -> Command {
         ],
         environment: Vec::new(),
         timeout: CLI_TIMEOUT,
+        allows_browser: false,
     }
 }
 
@@ -96,6 +97,8 @@ pub fn parse_cache_with_fetched_at(json: &Value) -> Option<(Reading, i64)> {
         read_at,
         changed_at: read_at,
         is_current,
+        is_managed: false,
+        last_error: None,
         windows,
     };
     Some((reading, fetched_at_ms))
