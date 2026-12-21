@@ -2,6 +2,8 @@ use crate::model::{Reading, Window};
 
 const SAME_CYCLE_TOLERANCE_SECS: i64 = 120;
 const USAGE_CHANGE_EPSILON: f64 = 0.05;
+/// The provider's servers lag behind each other, so answers can go back by a fraction of a point.
+const SERVER_JITTER_PERCENT: f64 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trust {
@@ -26,7 +28,12 @@ fn merge_official(old: &Reading, new: &Reading) -> Reading {
         return old.clone();
     }
     let label = new.label.clone().or_else(|| old.label.clone());
-    let changed_at = compute_changed_at(old, &new.windows, new.read_at);
+    let windows: Vec<Window> = new
+        .windows
+        .iter()
+        .map(|w| without_jitter(find_window(&old.windows, w), w))
+        .collect();
+    let changed_at = compute_changed_at(old, &windows, new.read_at);
     Reading {
         id: new.id.clone(),
         source: new.source,
@@ -34,8 +41,19 @@ fn merge_official(old: &Reading, new: &Reading) -> Reading {
         read_at: new.read_at,
         changed_at,
         is_current: new.is_current,
-        windows: new.windows.clone(),
+        windows,
     }
+}
+
+fn without_jitter(old_w: Option<&Window>, new_w: &Window) -> Window {
+    let mut window = new_w.clone();
+    if let Some(old_w) = old_w.filter(|o| same_cycle(o.resets_at, new_w.resets_at)) {
+        let drop = old_w.used_percent - new_w.used_percent;
+        if drop > 0.0 && drop < SERVER_JITTER_PERCENT {
+            window.used_percent = old_w.used_percent;
+        }
+    }
+    window
 }
 
 fn merge_session(old: &Reading, new: &Reading) -> Reading {
@@ -168,6 +186,20 @@ mod tests {
         let merged = merge(Some(&old), &new, Trust::Official);
         assert_eq!(merged.read_at, 1100);
         assert_eq!(merged.windows[0].used_percent, 20.0);
+    }
+
+    #[test]
+    fn merge_official_ignores_a_tiny_drop_within_a_cycle() {
+        // Seen for real: Google's answers alternate between 25.173 and 25.651.
+        let old = make_reading(1000, 1000, vec![five_hour(25.651, Some(5000))]);
+        let new = make_reading(1100, 1100, vec![five_hour(25.173, Some(5000))]);
+        let merged = merge(Some(&old), &new, Trust::Official);
+        assert_eq!(merged.windows[0].used_percent, 25.651);
+        assert_eq!((merged.read_at, merged.changed_at), (1100, 1000));
+
+        let next_cycle = make_reading(1200, 1200, vec![five_hour(25.173, Some(9000))]);
+        let merged = merge(Some(&old), &next_cycle, Trust::Official);
+        assert_eq!(merged.windows[0].used_percent, 25.173);
     }
 
     #[test]
