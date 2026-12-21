@@ -75,6 +75,13 @@ private actor FakeQuotaCore: QuotaCore {
         .empty
     }
 
+    /// Waits for the condition itself, because a busy machine can be seconds late.
+    func waitForSnapshots(_ count: Int) async throws {
+        for _ in 0..<100 where snapshotCount < count {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     func addAccount(_ source: Source) async throws -> Snapshot {
         addAccountCount[source, default: 0] += 1
         if shouldSuspendAdd {
@@ -177,9 +184,7 @@ struct QuotaStoreTests {
         try Data("b".utf8).write(to: fileB)
         try Data("c".utf8).write(to: fileB)
 
-        for _ in 0..<50 where await core.snapshotCount == 0 {
-            try await Task.sleep(for: .milliseconds(100))
-        }
+        try await core.waitForSnapshots(1)
         try await Task.sleep(for: .milliseconds(500))
         #expect(await core.snapshotCount == 1)
     }
@@ -197,7 +202,7 @@ struct QuotaStoreTests {
         await store.load()
         try Data("a".utf8).write(to: dir.appendingPathComponent("state.json"))
 
-        try await Task.sleep(for: .milliseconds(600))
+        try await core.waitForSnapshots(2)
         #expect(await core.snapshotCount == 2)
     }
 
