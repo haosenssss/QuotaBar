@@ -4,9 +4,6 @@ import SwiftUI
 
 @MainActor
 final class StatusItemController: NSObject {
-    private static let gap: CGFloat = 4
-    private static let screenMargin: CGFloat = 8
-
     private let store: QuotaStore
     private let usageStore: UsageStore
     private let preferences: Preferences
@@ -17,6 +14,8 @@ final class StatusItemController: NSObject {
     private var hover = HoverState()
     private var timer: Task<Void, Never>?
     private var outsideClicks: Any?
+    /// Kept while the panel is open, so moving the pointer never moves the panel.
+    private var anchor: PanelAnchor?
 
     init(
         store: QuotaStore,
@@ -83,7 +82,7 @@ final class StatusItemController: NSObject {
         menu.addItem(withTitle: Strings.settings, action: #selector(settingsChosen), keyEquivalent: "").target = self
         menu.addItem(withTitle: Strings.quit, action: #selector(NSApplication.terminate), keyEquivalent: "")
         guard let button = item.button else { return }
-        let y = button.isFlipped ? button.bounds.maxY + Self.gap : -Self.gap
+        let y = button.isFlipped ? button.bounds.maxY + PanelAnchor.gap : -PanelAnchor.gap
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: button)
     }
 
@@ -108,12 +107,17 @@ final class StatusItemController: NSObject {
     }
 
     private func showPanel() {
-        guard let screen = item.button?.window?.screen ?? NSScreen.main else { return }
+        guard let icon = item.button?.window?.frame, let anchor = PanelAnchor(
+            icon: icon,
+            pointer: NSEvent.mouseLocation,
+            screens: NSScreen.screens.map { .init(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        ) else { return }
+        self.anchor = anchor
         store.panelOpened()
         if preferences.selectedTab == .usage {
             usageStore.loadIfNeeded()
         }
-        let height = screen.visibleFrame.height - Self.gap - Self.screenMargin
+        let height = anchor.maxHeight
         let content = NSView(frame: NSRect(x: 0, y: 0, width: PanelView.width, height: height))
         let host = FirstClickHostingView(rootView: panelView(maxHeight: height))
         host.sizingOptions = []
@@ -154,11 +158,8 @@ final class StatusItemController: NSObject {
     }
 
     private func place(height: CGFloat) {
-        guard let window = item.button?.window, let screen = window.screen ?? NSScreen.main else { return }
-        let x = min(window.frame.maxX, screen.visibleFrame.maxX - Self.screenMargin) - PanelView.width
-        let top = window.frame.minY - Self.gap
-        let rect = NSRect(x: max(screen.visibleFrame.minX, x), y: top - height, width: PanelView.width, height: height)
-        panel.setFrame(rect, display: true)
+        guard let anchor else { return }
+        panel.setFrame(anchor.frame(width: PanelView.width, height: height), display: true)
         panel.invalidateShadow()
     }
 
