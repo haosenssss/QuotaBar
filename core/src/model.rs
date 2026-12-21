@@ -6,6 +6,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     Claude,
+    Codex,
     Gemini,
     Kimi,
     OpenCodeGo,
@@ -19,6 +20,7 @@ impl Source {
     pub fn from_cli(name: &str) -> Option<Self> {
         match name {
             "claude" => Some(Self::Claude),
+            "codex" => Some(Self::Codex),
             "gemini" => Some(Self::Gemini),
             "kimi" => Some(Self::Kimi),
             "openCodeGo" => Some(Self::OpenCodeGo),
@@ -33,6 +35,7 @@ impl Source {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Claude => "claude",
+            Self::Codex => "codex",
             Self::Gemini => "gemini",
             Self::Kimi => "kimi",
             Self::OpenCodeGo => "openCodeGo",
@@ -44,7 +47,7 @@ impl Source {
     }
 
     pub fn is_key_source(self) -> bool {
-        !matches!(self, Self::Claude | Self::Gemini)
+        !matches!(self, Self::Claude | Self::Codex | Self::Gemini)
     }
 }
 

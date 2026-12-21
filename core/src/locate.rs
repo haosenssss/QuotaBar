@@ -4,37 +4,48 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 pub fn find(program: &str, override_var: &str) -> Option<PathBuf> {
-    find_with_env(program, override_var, |k| env::var(k).ok())
+    candidates_with_env(program, override_var, &[], |k| env::var(k).ok())
+        .into_iter()
+        .next()
 }
 
-fn find_with_env(
+pub fn candidates(program: &str, override_var: &str, extra_paths: &[PathBuf]) -> Vec<PathBuf> {
+    candidates_with_env(program, override_var, extra_paths, |k| env::var(k).ok())
+}
+
+fn candidates_with_env(
     program: &str,
     override_var: &str,
+    extra_paths: &[PathBuf],
     get_env: impl Fn(&str) -> Option<String>,
-) -> Option<PathBuf> {
+) -> Vec<PathBuf> {
     if let Some(override_path) = get_env(override_var).filter(|s| !s.is_empty()) {
         // Explicit override never falls back to system paths.
         let path = PathBuf::from(override_path);
-        return is_executable(&path).then_some(path);
+        return is_executable(&path).then_some(path).into_iter().collect();
     }
+
+    let mut found = Vec::new();
+    let mut push = |candidate: PathBuf| {
+        if is_executable(&candidate) && !found.contains(&candidate) {
+            found.push(candidate);
+        }
+    };
 
     if let Some(path_var) = get_env("PATH") {
         for dir in env::split_paths(&path_var) {
-            let candidate = dir.join(program);
-            if is_executable(&candidate) {
-                return Some(candidate);
-            }
+            push(dir.join(program));
         }
     }
 
     let home = get_env("HOME").filter(|s| !s.is_empty()).map(PathBuf::from);
     for dir in fallback_dirs(home.as_deref()) {
-        let candidate = dir.join(program);
-        if is_executable(&candidate) {
-            return Some(candidate);
-        }
+        push(dir.join(program));
     }
-    None
+    for path in extra_paths {
+        push(path.clone());
+    }
+    found
 }
 
 fn fallback_dirs(home: Option<&Path>) -> Vec<PathBuf> {
@@ -131,25 +142,31 @@ mod tests {
         let home_str = root.to_string_lossy().into_owned();
         let override_str = override_bin.to_string_lossy().into_owned();
 
-        let from_nvm = find_with_env("qb-tool", "QUOTABAR_TOOL", |k| match k {
+        let from_nvm = candidates_with_env("qb-tool", "QUOTABAR_TOOL", &[], |k| match k {
             "HOME" => Some(home_str.clone()),
             "PATH" => Some(String::new()),
             _ => None,
-        });
+        })
+        .into_iter()
+        .next();
         assert_eq!(from_nvm, Some(new_nvm));
 
-        let from_override = find_with_env("qb-tool", "QUOTABAR_TOOL", |k| match k {
+        let from_override = candidates_with_env("qb-tool", "QUOTABAR_TOOL", &[], |k| match k {
             "HOME" => Some(home_str.clone()),
             "QUOTABAR_TOOL" => Some(override_str.clone()),
             _ => None,
-        });
+        })
+        .into_iter()
+        .next();
         assert_eq!(from_override, Some(override_bin));
 
-        let missing_override = find_with_env("qb-tool", "QUOTABAR_TOOL", |k| match k {
+        let missing_override = candidates_with_env("qb-tool", "QUOTABAR_TOOL", &[], |k| match k {
             "HOME" => Some(home_str.clone()),
             "QUOTABAR_TOOL" => Some(root.join("missing").to_string_lossy().into_owned()),
             _ => None,
-        });
+        })
+        .into_iter()
+        .next();
         assert_eq!(missing_override, None);
 
         let _ = fs::remove_dir_all(&root);

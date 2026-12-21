@@ -47,6 +47,7 @@ fn command(
         is_isolated: false,
         files: Vec::new(),
         stdin: None,
+        ends_when: None,
     }
 }
 

@@ -1,11 +1,13 @@
 pub mod antigravity;
 pub mod claude;
 pub mod clock;
+pub mod codex;
 pub mod keys;
 pub mod locate;
 pub mod merge;
 pub mod model;
 pub mod process;
+pub mod profile_dir;
 pub mod profiles;
 pub mod refresh;
 pub mod store;

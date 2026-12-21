@@ -76,6 +76,7 @@ fn build_command(key: &str) -> Result<Command, KeyError> {
         is_isolated: true,
         files: Vec::new(),
         stdin: Some(stdin),
+        ends_when: None,
     })
 }
 

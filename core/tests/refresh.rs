@@ -455,7 +455,7 @@ fn refresh_invalid_args_exits_two() {
     assert_eq!(missing.status.code(), Some(2));
 
     let bogus = Command::new(bin)
-        .args(["refresh", "codex"])
+        .args(["refresh", "bogus"])
         .output()
         .expect("run refresh bogus");
     assert_eq!(bogus.status.code(), Some(2));

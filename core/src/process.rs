@@ -9,7 +9,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as StdCommand, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use crate::store;
 
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 const TERM_GRACE: Duration = Duration::from_secs(2);
+const END_EARLY_GRACE: Duration = Duration::from_millis(500);
 /// How long to wait for the last output once the program itself has ended.
 const DRAIN_GRACE: Duration = Duration::from_secs(1);
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -63,6 +64,7 @@ pub struct Command {
     pub is_isolated: bool,
     pub files: Vec<(String, String)>,
     pub stdin: Option<String>,
+    pub ends_when: Option<fn(&str) -> bool>,
 }
 
 impl fmt::Debug for Command {
@@ -78,6 +80,7 @@ impl fmt::Debug for Command {
             .field("is_isolated", &self.is_isolated)
             .field("files", &file_names)
             .field("has_stdin", &self.stdin.is_some())
+            .field("has_ends_when", &self.ends_when.is_some())
             .finish()
     }
 }
@@ -150,31 +153,30 @@ fn shell_quote(text: &str) -> String {
 }
 
 pub fn run(command: &Command) -> Result<Output, Failure> {
-    let (status, output) = run_raw(command)?;
-    if status.success() {
-        return Ok(output);
-    }
-    if is_signed_out(&output.stdout) || is_signed_out(&output.stderr) {
-        Err(Failure::SignedOut)
-    } else {
-        Err(Failure::Failed)
+    let (status, output) = run_inner(command)?;
+    match status {
+        None => Ok(output),
+        Some(s) if s.success() => Ok(output),
+        Some(_) if is_signed_out(&output.stdout) || is_signed_out(&output.stderr) => {
+            Err(Failure::SignedOut)
+        }
+        Some(_) => Err(Failure::Failed),
     }
 }
 
 pub(crate) fn run_raw(command: &Command) -> Result<(ExitStatus, Output), Failure> {
+    let (status, output) = run_inner(command)?;
+    Ok((status.ok_or(Failure::Failed)?, output))
+}
+
+fn run_inner(command: &Command) -> Result<(Option<ExitStatus>, Output), Failure> {
     let sandbox = SandboxDir::new(command).map_err(|_| Failure::Failed)?;
     let mut child = spawn_child(command, sandbox.path())?;
-    if let Some(data) = command.stdin.clone()
-        && let Some(mut pipe) = child.stdin.take()
-    {
-        thread::spawn(move || {
-            let _ = pipe.write_all(data.as_bytes());
-        });
-    }
+    let close_stdin = write_stdin(&mut child, &command.stdin, command.ends_when.is_some());
     let stdout = Drain::start(child.stdout.take().ok_or(Failure::Failed)?);
     let stderr = Drain::start(child.stderr.take().ok_or(Failure::Failed)?);
 
-    let status = wait_with_timeout(&mut child, command.timeout)?;
+    let status = wait_with_timeout(&mut child, command, &stdout, close_stdin)?;
     let drained_by = Instant::now() + DRAIN_GRACE;
     // Anything it left running would keep the pipes open and never be cleaned up.
     signal_group(&child, libc::SIGKILL);
@@ -183,6 +185,24 @@ pub(crate) fn run_raw(command: &Command) -> Result<(ExitStatus, Output), Failure
         stderr: stderr.finish(drained_by),
     };
     Ok((status, output))
+}
+
+fn write_stdin(
+    child: &mut Child,
+    data: &Option<String>,
+    keep_open: bool,
+) -> Option<mpsc::Sender<()>> {
+    let data = data.clone()?;
+    let mut pipe = child.stdin.take()?;
+    let (tx, rx) = keep_open.then(mpsc::channel).unzip();
+    thread::spawn(move || {
+        let _ = pipe.write_all(data.as_bytes());
+        let _ = pipe.flush();
+        if let Some(rx) = rx {
+            let _ = rx.recv();
+        }
+    });
+    tx
 }
 
 pub fn is_signed_out(text: &str) -> bool {
@@ -223,6 +243,14 @@ fn build_env(command: &Command, sandbox: &Path) -> BTreeMap<String, OsString> {
     }
 
     let mut path_entries = vec![sandbox.to_path_buf()];
+    // Put the program's own folder on PATH so npm wrappers find their sibling `node`.
+    if let Some(dir) = command
+        .program
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+    {
+        path_entries.push(dir.to_path_buf());
+    }
     if let Some(existing) = vars.get("PATH") {
         path_entries.extend(env::split_paths(existing));
     }
@@ -281,6 +309,11 @@ impl Drain {
         Self { text, reader }
     }
 
+    fn matches(&self, predicate: fn(&str) -> bool) -> bool {
+        let text = self.text.lock().unwrap_or_else(PoisonError::into_inner);
+        predicate(&String::from_utf8_lossy(&text))
+    }
+
     fn finish(self, by: Instant) -> String {
         while !self.reader.is_finished() && Instant::now() < by {
             thread::sleep(POLL_INTERVAL);
@@ -290,28 +323,52 @@ impl Drain {
     }
 }
 
-fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<ExitStatus, Failure> {
-    let deadline = Instant::now() + timeout;
+fn wait_with_timeout(
+    child: &mut Child,
+    command: &Command,
+    stdout: &Drain,
+    close_stdin: Option<mpsc::Sender<()>>,
+) -> Result<Option<ExitStatus>, Failure> {
+    let deadline = Instant::now() + command.timeout;
     loop {
         if is_cancelled() {
+            drop(close_stdin);
             terminate_group(child);
             return Err(Failure::TimedOut);
         }
+        if let Some(check) = command.ends_when
+            && stdout.matches(check)
+        {
+            drop(close_stdin);
+            end_after_match(child);
+            return Ok(None);
+        }
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    terminate_group(child);
-                    return Err(Failure::TimedOut);
-                }
-                thread::sleep(POLL_INTERVAL);
+            Ok(Some(status)) => return Ok(Some(status)),
+            Ok(None) if Instant::now() >= deadline => {
+                drop(close_stdin);
+                terminate_group(child);
+                return Err(Failure::TimedOut);
             }
+            Ok(None) => thread::sleep(POLL_INTERVAL),
             Err(_) => {
+                drop(close_stdin);
                 terminate_group(child);
                 return Err(Failure::Failed);
             }
         }
     }
+}
+
+fn end_after_match(child: &mut Child) {
+    let grace_until = Instant::now() + END_EARLY_GRACE;
+    while Instant::now() < grace_until {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+    terminate_group(child);
 }
 
 fn signal_group(child: &Child, signal: libc::c_int) -> bool {
@@ -371,6 +428,7 @@ mod tests {
             is_isolated: false,
             files: vec![],
             stdin: None,
+            ends_when: None,
         }
     }
 
@@ -451,6 +509,7 @@ mod tests {
             is_isolated: false,
             files: vec![],
             stdin: None,
+            ends_when: None,
         };
         let out = run(&cmd).expect("run inspect");
         let lines: std::collections::HashMap<&str, &str> = out

@@ -27,10 +27,10 @@ fn main() -> ExitCode {
             Some(source) => print_json(run_refresh(source)),
             None => usage_exit(),
         },
-        ["account", "add", "gemini"] => run_account_add_gemini(),
         ["account", "add", name] => match Source::from_cli(name) {
             Some(source) if source.is_key_source() => run_account_add_key(source),
-            _ => usage_exit(),
+            Some(source) => run_account_add_cli(source),
+            None => usage_exit(),
         },
         ["account", "remove", id] => print_json(run_account_remove(id)),
         ["usage"] => print_json(usage::run(&home_dir(), &state_dir())),
@@ -78,8 +78,14 @@ fn state_dir() -> PathBuf {
 fn run_snapshot() -> io::Result<Snapshot> {
     let store = Store::open(state_dir())?;
     // Claude Code may be writing the file right now; the next run reads it.
-    if let Ok(Some((reading, _))) = claude::read_cache_with_fetched_at(|k| env::var(k).ok()) {
-        store.update_if_changed(|snap| with_reading(snap, reading))
+    if let Ok(Some((mut reading, _))) = claude::read_cache_with_fetched_at(|k| env::var(k).ok()) {
+        store.update_if_changed(|snap| {
+            reading.is_managed = snap
+                .accounts
+                .iter()
+                .any(|a| a.id == reading.id && a.is_managed);
+            with_reading(snap, reading)
+        })
     } else {
         store.read()
     }
@@ -125,7 +131,7 @@ fn run_account_add_key(source: Source) -> ExitCode {
     }
 }
 
-fn run_account_add_gemini() -> ExitCode {
+fn run_account_add_cli(source: Source) -> ExitCode {
     let store = match Store::open(state_dir()) {
         Ok(store) => store,
         Err(err) => {
@@ -133,7 +139,7 @@ fn run_account_add_gemini() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    match profiles::add_gemini(&store) {
+    match profiles::add(&store, source) {
         Ok(snap) => print_json(Ok(snap)),
         Err(err) => {
             eprintln!("{}", err.as_str());

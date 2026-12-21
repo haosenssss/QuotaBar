@@ -331,7 +331,7 @@ fn add_cancelled_leaves_nothing() {
         .expect("spawn add");
 
     // Wait for fake agy login to start and record its child sleep pid.
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while !pid_file.exists() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(50));
     }

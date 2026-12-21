@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -9,8 +9,11 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::model::{Failure, Kind, Reading, Source, Window};
 use crate::process::Command;
+use crate::profile_dir::VerifiedProfileDir;
 
 pub const CLI_TIMEOUT: Duration = Duration::from_secs(30);
+pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+pub const LOGOUT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const FRESHNESS_GRACE_MS: i64 = 90_000;
 
 const WINDOW_SPECS: [(&str, Option<&str>, Kind); 4] = [
@@ -20,9 +23,16 @@ const WINDOW_SPECS: [(&str, Option<&str>, Kind); 4] = [
     ("seven_day_sonnet", Some("sonnet"), Kind::Weekly),
 ];
 
-pub fn command(program: PathBuf) -> Command {
+pub fn command(program: &Path, config_dir: Option<&Path>) -> Command {
+    let mut environment = Vec::new();
+    if let Some(dir) = config_dir {
+        environment.push((
+            "CLAUDE_CONFIG_DIR".to_string(),
+            dir.to_string_lossy().into_owned(),
+        ));
+    }
     Command {
-        program,
+        program: program.to_path_buf(),
         arguments: vec![
             "-p".to_string(),
             "/usage".to_string(),
@@ -37,12 +47,48 @@ pub fn command(program: PathBuf) -> Command {
             "--settings".to_string(),
             r#"{"disableAllHooks":true}"#.to_string(),
         ],
-        environment: Vec::new(),
+        environment,
         timeout: CLI_TIMEOUT,
         allows_browser: false,
         is_isolated: false,
         files: Vec::new(),
         stdin: None,
+        ends_when: None,
+    }
+}
+
+pub fn login_command(program: &Path, config_dir: &Path) -> Command {
+    Command {
+        program: program.to_path_buf(),
+        arguments: vec!["auth".to_string(), "login".to_string()],
+        environment: vec![(
+            "CLAUDE_CONFIG_DIR".to_string(),
+            config_dir.to_string_lossy().into_owned(),
+        )],
+        timeout: LOGIN_TIMEOUT,
+        allows_browser: true,
+        is_isolated: false,
+        files: Vec::new(),
+        stdin: None,
+        ends_when: None,
+    }
+}
+
+/// Requires a verified account folder so logout can never target the user's own sign-in.
+pub fn logout_command(program: &Path, config_dir: &VerifiedProfileDir) -> Command {
+    Command {
+        program: program.to_path_buf(),
+        arguments: vec!["auth".to_string(), "logout".to_string()],
+        environment: vec![(
+            "CLAUDE_CONFIG_DIR".to_string(),
+            config_dir.as_given().to_string_lossy().into_owned(),
+        )],
+        timeout: LOGOUT_TIMEOUT,
+        allows_browser: false,
+        is_isolated: false,
+        files: Vec::new(),
+        stdin: None,
+        ends_when: None,
     }
 }
 
@@ -65,6 +111,24 @@ pub fn read_cache_with_fetched_at(
     };
     let json: Value = serde_json::from_slice(&bytes).map_err(|_| Failure::Unreadable)?;
     Ok(parse_cache_with_fetched_at(&json))
+}
+
+pub fn read_oauth_account(
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<(String, Option<String>)> {
+    let bytes = fs::read(config_file(env)).ok()?;
+    let json: Value = serde_json::from_slice(&bytes).ok()?;
+    let oauth = json.get("oauthAccount")?.as_object()?;
+    let uuid = oauth
+        .get("accountUuid")?
+        .as_str()
+        .filter(|s| !s.is_empty())?;
+    let email = oauth
+        .get("emailAddress")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    Some((format!("claude:{uuid}"), email))
 }
 
 pub fn parse_cache(json: &Value) -> Option<Reading> {

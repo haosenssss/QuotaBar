@@ -566,6 +566,7 @@ fn debug_output_hides_secrets() {
             "[kimi]\nenabled = true\n".to_string(),
         )],
         stdin: Some("header = \"Authorization: Bearer sk-stdin-secret-888\"\n".to_string()),
+        ends_when: None,
     };
     let text = format!("{cmd:?}");
     assert!(!text.contains("sk-env-secret-999"), "env leaked: {text}");

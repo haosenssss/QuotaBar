@@ -79,6 +79,7 @@ pub(crate) fn query(
         is_isolated: true,
         files: vec![("config.toml".to_string(), config_toml(provider, region))],
         stdin: None,
+        ends_when: None,
     };
 
     let (_, output) = process::run_raw(&cmd).map_err(|err| match err {
