@@ -37,6 +37,11 @@ fn command(
     )];
     if let Some(dir) = home {
         environment.push(("HOME".to_string(), dir.to_string_lossy().into_owned()));
+        // This folder has no keychain: agy would make macOS ask for one at every token renewal.
+        environment.push((
+            "AGY_CLI_FORCE_FILE_TOKEN_STORAGE".to_string(),
+            "true".to_string(),
+        ));
     }
     Command {
         program: program.to_path_buf(),

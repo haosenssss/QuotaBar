@@ -101,7 +101,12 @@ pub fn add(store: &Store, source: Source) -> Result<Snapshot, AddError> {
     pending.is_signed_in = true;
 
     let signed_in = confirm_after_login(source, &program, &pending.dir)?;
-    if is_already_live(store, source, &program, &signed_in.id) {
+    let earlier: Vec<_> = list(store.dir(), source)
+        .into_iter()
+        .filter(|p| p.id == signed_in.id)
+        .collect();
+    let is_live = !earlier.is_empty() && !is_signed_out(store, &signed_in.id);
+    if is_live || default_account_id(source, &program).as_deref() == Some(&signed_in.id) {
         return Err(AddError::AlreadyAdded);
     }
 
@@ -112,6 +117,9 @@ pub fn add(store: &Store, source: Source) -> Result<Snapshot, AddError> {
     store::write_private(&pending.dir.join(PROFILE_FILE), &bytes).map_err(|_| AddError::Failed)?;
     if process::is_cancelled() {
         return Err(AddError::Cancelled);
+    }
+    for profile in &earlier {
+        discard_profile(source, &base, profile).map_err(|_| AddError::Failed)?;
     }
     // Signed in: from here on the account stays, even if its first reading fails.
     pending.keep = true;
@@ -237,10 +245,13 @@ fn run_login(cmd: &Command) -> Result<(), AddError> {
     }
 }
 
-/// An account that is only remembered from an earlier sign-in may be added to make it live.
-fn is_already_live(store: &Store, source: Source, program: &Path, id: &str) -> bool {
-    list(store.dir(), source).iter().any(|p| p.id == id)
-        || default_account_id(source, program).as_deref() == Some(id)
+/// Only then may an added account be added again; its earlier folder is replaced.
+fn is_signed_out(store: &Store, id: &str) -> bool {
+    store.read().is_ok_and(|snap| {
+        snap.accounts
+            .iter()
+            .any(|a| a.id == id && a.last_error == Some(Failure::SignedOut))
+    })
 }
 
 fn default_account_id(source: Source, program: &Path) -> Option<String> {
@@ -255,16 +266,19 @@ fn default_account_id(source: Source, program: &Path) -> Option<String> {
     }
 }
 
+fn discard_profile(source: Source, base: &Path, profile: &ManagedProfile) -> io::Result<()> {
+    match verify_profile_dir(base, &profile.dir) {
+        Ok(verified) => discard(source, &verified),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn remove(store: &Store, id: &str) -> io::Result<Snapshot> {
     for source in CLI_SOURCES {
         let base = source_dir(store.dir(), source);
         for profile in list(store.dir(), source).iter().filter(|p| p.id == id) {
-            let verified = match verify_profile_dir(&base, &profile.dir) {
-                Ok(v) => v,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e),
-            };
-            discard(source, &verified)?;
+            discard_profile(source, &base, profile)?;
         }
     }
     store.update_if_changed(|snap| Snapshot {

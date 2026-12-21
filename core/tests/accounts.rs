@@ -46,6 +46,11 @@ fn write_fake_agy(dir: &Path) -> PathBuf {
         dir,
         "agy",
         r#"[ "$AGY_CLI_DISABLE_AUTO_UPDATE" = "true" ] || exit 9
+# Only added accounts keep their sign-in in a file: their folder has no keychain.
+case "$HOME" in
+  */accounts/gemini/*) [ "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" = "true" ] || exit 9 ;;
+  *) [ -z "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" ] || exit 9 ;;
+esac
 case "$*" in
   "login --status")
     if [ -f "$HOME/account" ]; then
@@ -253,6 +258,48 @@ fn add_accepts_an_account_that_is_only_remembered() {
     assert_eq!(alice.id, "gemini:alice@example.com");
     assert!(alice.is_managed && !alice.is_current);
     assert!((alice.windows[0].used_percent - 50.0).abs() < 1e-6);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn add_replaces_an_added_account_that_is_signed_out() {
+    let root = temp_dir("add-again");
+    write_fake_agy(&root);
+    sign_in_default(&root, "bob@example.com");
+    let add = || run_core(&root, &["account", "add", "gemini"], "alice@example.com");
+    let folders = || -> Vec<PathBuf> {
+        fs::read_dir(root.join("state/accounts/gemini"))
+            .expect("accounts")
+            .map(|entry| entry.expect("entry").path())
+            .collect()
+    };
+    assert!(add().status.success());
+    let first = folders();
+    assert_eq!(first.len(), 1);
+
+    let duplicate = add();
+    assert_eq!(duplicate.status.code(), Some(3));
+    assert_eq!(folders(), first, "a working account is not replaced");
+
+    fs::remove_file(first[0].join("account")).expect("sign out");
+    let out = run_core(&root, &["refresh", "gemini"], "");
+    let snap: Snapshot = serde_json::from_slice(&out.stdout).expect("snapshot");
+    let is_alice = |id: &str| id == "gemini:alice@example.com";
+    let alice = snap.accounts.iter().find(|a| is_alice(&a.id));
+    assert_eq!(alice.expect("alice").last_error, Some(Failure::SignedOut));
+
+    let out = add();
+    assert!(
+        out.status.success(),
+        "a signed-out account can sign in again"
+    );
+    let snap: Snapshot = serde_json::from_slice(&out.stdout).expect("snapshot");
+    let alice: Vec<_> = snap.accounts.iter().filter(|a| is_alice(&a.id)).collect();
+    assert_eq!(alice.len(), 1);
+    assert!(alice[0].is_managed && alice[0].last_error.is_none());
+    let second = folders();
+    assert_eq!(second.len(), 1, "the old folder is gone");
+    assert_ne!(second, first);
     let _ = fs::remove_dir_all(&root);
 }
 
