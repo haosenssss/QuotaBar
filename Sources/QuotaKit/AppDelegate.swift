@@ -14,7 +14,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var tickTask: Task<Void, Never>?
     private lazy var settingsWindow = makeWindow(
-        SettingsView(preferences: preferences, store: store)
+        SettingsView(preferences: preferences, store: store) { [weak self] in
+            self?.applyAppearance()
+        }
     )
 
     public override init() {
@@ -32,6 +34,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] startAddAccount in
             self?.showSettings(startAddAccount: startAddAccount)
         }
+        statusItem?.panel.appearance = preferences.appearance.nsAppearance
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(didWake),
@@ -77,11 +80,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showSettings(startAddAccount: Bool = false) {
         settingsWindow.title = Strings.settings
+        applyAppearance()
         NSApplication.shared.activate()
         settingsWindow.makeKeyAndOrderFront(nil)
         if startAddAccount {
             store.addAccount(.gemini)
         }
+    }
+
+    /// Set per window: the menu bar icon has to keep following the menu bar.
+    private func applyAppearance() {
+        let appearance = preferences.appearance.nsAppearance
+        settingsWindow.appearance = appearance
+        statusItem?.panel.appearance = appearance
     }
 
     private func makeWindow(_ view: some View) -> NSWindow {

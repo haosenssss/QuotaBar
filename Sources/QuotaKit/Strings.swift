@@ -59,6 +59,7 @@ enum Strings {
     static let moreLabel = "More"
     static let noUsage = "No usage"
 
+    static let appearance = "Appearance"
     static let backgroundRefresh = "Background refresh"
     static let automatic = "Automatic"
     static let onlyWhenPanelOpens = "Only when the panel opens"
@@ -69,6 +70,14 @@ enum Strings {
         switch source {
         case .claude: "Claude"
         case .gemini: "Gemini"
+        }
+    }
+
+    static func appearanceName(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
         }
     }
 

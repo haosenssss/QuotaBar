@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var preferences: Preferences
     let store: QuotaStore
+    var onAppearanceChange: () -> Void = {}
 
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginItemFailed = false
@@ -12,6 +13,9 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            row(Strings.appearance) {
+                appearancePicker
+            }
             row(Strings.backgroundRefresh) {
                 refreshModePicker
             }
@@ -33,21 +37,48 @@ struct SettingsView: View {
         .background(Theme.bg)
     }
 
-    private var refreshModePicker: some View {
-        HStack(spacing: 2) {
-            modeButton(.automatic, title: Strings.automatic)
-            modeButton(.whenOpened, title: Strings.onlyWhenPanelOpens)
+    private var appearancePicker: some View {
+        segments {
+            ForEach(AppearanceMode.allCases, id: \.self) { mode in
+                segment(
+                    Strings.appearanceName(mode),
+                    of: Strings.appearance,
+                    isSelected: preferences.appearance == mode
+                ) {
+                    preferences.appearance = mode
+                    onAppearanceChange()
+                }
+            }
         }
-        .padding(2)
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line))
     }
 
-    private func modeButton(_ mode: RefreshMode, title: String) -> some View {
-        let isSelected = preferences.refreshMode == mode
-        return Button {
+    private var refreshModePicker: some View {
+        segments {
+            refreshModeSegment(.automatic, title: Strings.automatic)
+            refreshModeSegment(.whenOpened, title: Strings.onlyWhenPanelOpens)
+        }
+    }
+
+    private func refreshModeSegment(_ mode: RefreshMode, title: String) -> some View {
+        segment(title, of: Strings.backgroundRefresh, isSelected: preferences.refreshMode == mode) {
             preferences.refreshMode = mode
             store.refreshMode = mode
-        } label: {
+        }
+    }
+
+    private func segments(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 2, content: content)
+            .padding(2)
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line))
+    }
+
+    private func segment(
+        _ title: String,
+        of setting: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             Text(title)
                 .font(.poppins(11.5))
                 .foregroundStyle(isSelected ? Theme.bg : Theme.ink)
@@ -57,7 +88,7 @@ struct SettingsView: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(Strings.backgroundRefresh), \(title)")
+        .accessibilityLabel("\(setting), \(title)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
