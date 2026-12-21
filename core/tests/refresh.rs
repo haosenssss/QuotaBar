@@ -399,6 +399,53 @@ fn refresh_gemini_replaces_the_unnamed_account_once_it_has_a_name() {
 }
 
 #[test]
+fn stopping_a_refresh_ends_the_cli_and_records_nothing() {
+    let root = temp_dir("stopped");
+    let pid_file = root.join("pid");
+    let agy = write_script(
+        &root,
+        "agy",
+        &format!("sleep 60 &\necho $! > '{}'\nwait", pid_file.display()),
+    );
+    let mut child = Command::new(env!("CARGO_BIN_EXE_quotabar-core"))
+        .args(["refresh", "gemini"])
+        .env("HOME", &root)
+        .env("TMPDIR", &root)
+        .env("QUOTABAR_HOME", root.join("state"))
+        .env("QUOTABAR_AGY", &agy)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn refresh");
+    let pid = (0..200).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::read_to_string(&pid_file)
+            .ok()?
+            .trim()
+            .parse::<i32>()
+            .ok()
+    });
+    let pid = pid.expect("the fake agy started");
+    // SAFETY: only sends a signal to the process started above.
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    child.wait().expect("wait");
+
+    // SAFETY: signal 0 only checks whether the process exists.
+    let is_gone = (0..60).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        unsafe { libc::kill(pid, 0) != 0 }
+    });
+    assert!(is_gone, "agy's child is still running");
+    assert!(!root.join("state/state.json").exists());
+    let leftovers = fs::read_dir(&root)
+        .expect("read root")
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("quotabar-run-"))
+        .count();
+    assert_eq!(leftovers, 0);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn refresh_invalid_args_exits_two() {
     let bin = env!("CARGO_BIN_EXE_quotabar-core");
     let missing = Command::new(bin)

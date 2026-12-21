@@ -13,10 +13,15 @@ use crate::process;
 use crate::profiles;
 use crate::store::{Store, with_reading};
 
+/// When the app quits it stops a running refresh: the CLI is ended and nothing is recorded.
 pub fn refresh(store: &Store, source: Source) -> io::Result<Snapshot> {
+    process::install_term_handler();
     match source {
         Source::Claude => {
             let result = fetch_claude();
+            if process::is_cancelled() {
+                return store.read();
+            }
             let now = clock::now_unix();
             store.update(|snap| apply_claude_result(snap, result, now))
         }
@@ -59,6 +64,9 @@ fn refresh_gemini(store: &Store) -> io::Result<Snapshot> {
         (default_res, managed_results)
     });
 
+    if process::is_cancelled() {
+        return store.read();
+    }
     let managed: Vec<_> = managed
         .into_iter()
         .map(|p| p.id)
