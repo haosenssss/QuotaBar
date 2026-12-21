@@ -39,6 +39,7 @@ cp "$core_bin" "$app/Contents/MacOS/quotabar-core"
 cp "$engine" "$app/Contents/MacOS/ai-usagebar"
 chmod 755 "$app/Contents/MacOS/ai-usagebar"
 cp -R Licenses "$app/Contents/Resources/"
+cp Icon/AppIcon.icns "$app/Contents/Resources/"
 /usr/bin/strip -S -x "$app/Contents/MacOS/QuotaBar"
 /usr/bin/strip -S -x "$app/Contents/MacOS/quotabar-core"
 cp -R Fonts "$app/Contents/Resources/"
@@ -50,6 +51,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>local.quotabar</string>
   <key>CFBundleName</key><string>QuotaBar</string>
   <key>CFBundleExecutable</key><string>QuotaBar</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
