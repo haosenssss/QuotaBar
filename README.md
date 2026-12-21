@@ -57,7 +57,7 @@ After an update, macOS may ask for access to your saved keys. Choose **Always Al
 | Data | What happens to it |
 |:--|:--|
 | **Sign-ins** | The official CLIs sign in, renew and query. QuotaBar never reads a token. |
-| **API keys** | Stored only in the macOS keychain. Never written to a file, an argument or a log. |
+| **API keys** | Stored only in the macOS keychain. Never written to a file, an argument or a log. **Copy** in Settings puts one on the clipboard for 60 seconds, marked as confidential and kept off your other devices. |
 | **Queries** | Go from your Mac straight to each service, through a pinned and checksum-verified [ai-usagebar](https://github.com/akitaonrails/ai-usagebar), or OpenCode's [documented address](https://opencode.ai/docs/go). |
 | **Telemetry** | None. There is no server. |
 

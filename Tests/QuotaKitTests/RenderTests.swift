@@ -324,6 +324,54 @@ struct RenderTests {
         }
     }
 
+    @Test func rendersCopiedKeySettings() async throws {
+        let now = Self.fixedNow
+        let firstID = "kimi:11111111-1111-1111-1111-111111111111"
+        let secondID = "kimi:22222222-2222-2222-2222-222222222222"
+        let sample = Snapshot(
+            schema: 1,
+            accounts: [
+                Account(
+                    id: firstID, source: .kimi, label: "Key \u{00B7}\u{00B7}\u{00B7}a3f2",
+                    readAt: now.addingTimeInterval(-120), changedAt: now.addingTimeInterval(-120),
+                    isCurrent: false, isManaged: true, windows: []
+                ),
+                Account(
+                    id: secondID, source: .kimi, label: "Key \u{00B7}\u{00B7}\u{00B7}9c1e",
+                    readAt: now.addingTimeInterval(-240), changedAt: now.addingTimeInterval(-240),
+                    isCurrent: false, isManaged: true, windows: []
+                ),
+            ],
+            sources: []
+        )
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let clipboard = KeyClipboard(pasteboard: pasteboard, clearAfter: .seconds(60))
+        defer { clipboard.clearIfUnchanged() }
+        let keyStore = InMemoryKeyStore([
+            firstID: StoredKey(key: "sk-kimi-sample-a3f2", region: "cn", addedAt: now),
+            secondID: StoredKey(key: "sk-kimi-sample-9c1e", region: "global", addedAt: now),
+        ])
+        let store = QuotaStore(core: StaticCore(snapshot: sample), keyStore: keyStore, clipboard: clipboard, now: { now })
+        await store.load()
+        #expect(await store.copyKey(id: firstID))
+
+        try withDefaults { defaults in
+            let prefs = Preferences(defaults: defaults)
+            let lightData = try render(SettingsView(preferences: prefs, store: store), width: 480, dark: false)
+            let darkData = try render(SettingsView(preferences: prefs, store: store), width: 480, dark: true)
+            #expect(!lightData.isEmpty)
+            #expect(!darkData.isEmpty)
+
+            if let dir = ProcessInfo.processInfo.environment["QUOTABAR_RENDER_DIR"], !dir.isEmpty {
+                let folder = URL(fileURLWithPath: dir)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try lightData.write(to: folder.appendingPathComponent("copy-light.png"))
+                try darkData.write(to: folder.appendingPathComponent("copy-dark.png"))
+            }
+        }
+    }
+
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let name = "quotabar-render-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

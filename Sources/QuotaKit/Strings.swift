@@ -10,6 +10,8 @@ enum Strings {
     static let closeWindow = "Close Window"
     static let cut = "Cut"
     static let copy = "Copy"
+    static let copied = "Copied"
+    static let copiedNotice = "Copied. The clipboard is cleared in 60 seconds."
     static let paste = "Paste"
     static let selectAll = "Select All"
     static let folded = "Collapsed"
@@ -39,6 +41,7 @@ enum Strings {
     static let noPlanToShow = "This key has no plan to show."
     static let couldNotAddKey = "Could not add this key."
     static let couldNotRemoveKey = "Could not remove this key."
+    static let couldNotReadKeychain = "Could not read the keychain."
     static let signInNotCompleted = "Sign-in was not completed."
     static let couldNotSignIn = "Could not sign in."
     static let removeAccountMessage = "Its sign-in in QuotaBar is deleted. Your other sign-ins and account are not changed."
@@ -93,6 +96,10 @@ enum Strings {
 
     static func removeAccount(_ address: String) -> String {
         "Remove \(address)"
+    }
+
+    static func copyAccount(_ address: String) -> String {
+        "Copy \(address)"
     }
 
     static let readFromThisMac = "Read from this Mac"

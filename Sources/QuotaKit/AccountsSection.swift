@@ -6,7 +6,6 @@ struct AccountsSection: View {
     var initialKeyInput = ""
 
     @State private var pendingRemoval: Account?
-    @State private var hoveredButtonID: String?
 
     private var groupedAccounts: [(source: Source, accounts: [Account])] {
         Source.allCases.compactMap { source in
@@ -29,11 +28,12 @@ struct AccountsSection: View {
             }
 
             if let removeError = store.removeAccountMessage {
-                Text(removeError)
-                    .font(.poppins(11))
-                    .foregroundStyle(Theme.lowText)
-                    .padding(.top, 6)
-                    .fixedSize(horizontal: false, vertical: true)
+                statusLine(removeError, isError: true)
+            }
+            if let copyError = store.copyKeyError {
+                statusLine(copyError, isError: true)
+            } else if store.hasCopiedKey {
+                statusLine(Strings.copiedNotice, isError: false)
             }
 
             AddAccountView(store: store, flow: addFlow, initialKeyInput: initialKeyInput)
@@ -123,9 +123,26 @@ struct AccountsSection: View {
 
     @ViewBuilder
     private func accountControls(_ account: Account, address: String, isRemoving: Bool) -> some View {
-        if account.source.isKeySource || account.isManaged {
-            actionButton(
-                id: "remove-\(account.id)",
+        if account.source.isKeySource {
+            let isCopied = store.copiedAccountID == account.id
+            HStack(spacing: 6) {
+                SettingsActionButton(
+                    title: isCopied ? Strings.copied : Strings.copy,
+                    accessibilityLabel: Strings.copyAccount(address),
+                    disabled: isRemoving
+                ) {
+                    Task { await store.copyKey(id: account.id) }
+                }
+                SettingsActionButton(
+                    title: Strings.remove,
+                    accessibilityLabel: Strings.removeAccount(address),
+                    disabled: isRemoving
+                ) {
+                    pendingRemoval = account
+                }
+            }
+        } else if account.isManaged {
+            SettingsActionButton(
                 title: Strings.remove,
                 accessibilityLabel: Strings.removeAccount(address),
                 disabled: isRemoving
@@ -139,16 +156,14 @@ struct AccountsSection: View {
                 .fixedSize()
         } else {
             HStack(spacing: 6) {
-                actionButton(
-                    id: "signin-\(account.id)",
+                SettingsActionButton(
                     title: Strings.signIn,
                     accessibilityLabel: Strings.signInAccount(address),
                     disabled: store.isAddingAccount || isRemoving
                 ) {
                     Self.startSignIn(for: account.source, flow: addFlow, store: store)
                 }
-                actionButton(
-                    id: "remove-\(account.id)",
+                SettingsActionButton(
                     title: Strings.remove,
                     accessibilityLabel: Strings.removeAccount(address),
                     disabled: isRemoving
@@ -159,29 +174,37 @@ struct AccountsSection: View {
         }
     }
 
-    private func actionButton(
-        id: String,
-        title: String,
-        accessibilityLabel: String,
-        disabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        let isHovered = hoveredButtonID == id && !disabled
-        return Button(action: action) {
+    private func statusLine(_ text: String, isError: Bool) -> some View {
+        Text(text)
+            .font(.poppins(11))
+            .foregroundStyle(isError ? Theme.lowText : Theme.muted)
+            .padding(.top, 6)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct SettingsActionButton: View {
+    let title: String
+    let accessibilityLabel: String
+    var disabled = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
             Text(title)
                 .font(.poppins(11.5))
                 .foregroundStyle(disabled ? Theme.muted : Theme.ink)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
-                .background(isHovered ? Theme.track : .clear, in: .rect(cornerRadius: 6))
+                .background(isHovered && !disabled ? Theme.track : .clear, in: .rect(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
         .accessibilityLabel(accessibilityLabel)
-        .onHover { hovering in
-            hoveredButtonID = hovering ? id : (hoveredButtonID == id ? nil : hoveredButtonID)
-        }
+        .onHover { isHovered = $0 }
     }
 }

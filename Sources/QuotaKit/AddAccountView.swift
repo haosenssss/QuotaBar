@@ -45,11 +45,9 @@ struct AddAccountView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !flow.isExpanded {
-                actionButton(
-                    id: "add-account",
+                SettingsActionButton(
                     title: Strings.addAccount,
-                    accessibilityLabel: Strings.addAccountAccessibility,
-                    disabled: false
+                    accessibilityLabel: Strings.addAccountAccessibility
                 ) {
                     store.clearAddAccountMessage()
                     flow.openSourceList()
@@ -92,11 +90,9 @@ struct AddAccountView: View {
             .background(Theme.card, in: .rect(cornerRadius: 10))
             .clipShape(.rect(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
-            actionButton(
-                id: "cancel-source-list",
+            SettingsActionButton(
                 title: Strings.cancel,
-                accessibilityLabel: Strings.cancel,
-                disabled: false
+                accessibilityLabel: Strings.cancel
             ) {
                 store.clearAddAccountMessage()
                 flow.collapse()
@@ -150,11 +146,9 @@ struct AddAccountView: View {
     private func signInControls(for source: Source) -> some View {
         HStack(spacing: 8) {
             if store.isAddingAccount {
-                actionButton(
-                    id: "cancel-signin-\(source.rawValue)",
+                SettingsActionButton(
                     title: Strings.cancel,
-                    accessibilityLabel: Strings.cancelSignInAccessibility,
-                    disabled: false
+                    accessibilityLabel: Strings.cancelSignInAccessibility
                 ) {
                     store.cancelAddAccount()
                 }
@@ -167,19 +161,15 @@ struct AddAccountView: View {
                     .foregroundStyle(Theme.muted)
             } else {
                 let buttonTitle = Strings.signInButton(source)
-                actionButton(
-                    id: "signin-\(source.rawValue)",
+                SettingsActionButton(
                     title: buttonTitle,
-                    accessibilityLabel: buttonTitle,
-                    disabled: false
+                    accessibilityLabel: buttonTitle
                 ) {
                     store.addAccount(source)
                 }
-                actionButton(
-                    id: "cancel-detail-\(source.rawValue)",
+                SettingsActionButton(
                     title: Strings.cancel,
-                    accessibilityLabel: Strings.cancel,
-                    disabled: false
+                    accessibilityLabel: Strings.cancel
                 ) {
                     store.clearAddAccountMessage()
                     flow.collapse()
@@ -232,19 +222,16 @@ struct AddAccountView: View {
     private func keyControls(for source: Source) -> some View {
         let canSubmit = !keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.isAddingAccount
         return HStack(spacing: 8) {
-            actionButton(
-                id: "submit-key",
+            SettingsActionButton(
                 title: Strings.add,
                 accessibilityLabel: Strings.add,
                 disabled: !canSubmit
             ) {
                 submitKey(for: source)
             }
-            actionButton(
-                id: "cancel-key",
+            SettingsActionButton(
                 title: Strings.cancel,
-                accessibilityLabel: Strings.cancel,
-                disabled: false
+                accessibilityLabel: Strings.cancel
             ) {
                 keyInput = ""
                 if store.isAddingAccount { store.cancelAddAccount() }
@@ -295,32 +282,6 @@ struct AddAccountView: View {
                 .font(.poppins(11))
                 .foregroundStyle(Theme.lowText)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func actionButton(
-        id: String,
-        title: String,
-        accessibilityLabel: String,
-        disabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        let isHovered = hoveredID == id && !disabled
-        return Button(action: action) {
-            Text(title)
-                .font(.poppins(11.5))
-                .foregroundStyle(disabled ? Theme.muted : Theme.ink)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 3)
-                .background(isHovered ? Theme.track : .clear, in: .rect(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .accessibilityLabel(accessibilityLabel)
-        .onHover { hovering in
-            hoveredID = hovering ? id : (hoveredID == id ? nil : hoveredID)
         }
     }
 }

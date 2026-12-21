@@ -60,6 +60,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         tickTask?.cancel()
+        store.clearClipboard()
         store.cancelSignInAndWait()
         store.stopWatching()
     }

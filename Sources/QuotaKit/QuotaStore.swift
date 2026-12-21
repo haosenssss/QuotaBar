@@ -11,6 +11,9 @@ public final class QuotaStore {
     public private(set) var addAccountMessage: String?
     public private(set) var removeAccountMessage: String?
     public private(set) var removingAccountIDs: Set<String> = []
+    public private(set) var copiedAccountID: String?
+    public private(set) var copyKeyError: String?
+    public var hasCopiedKey: Bool { clipboard.hasActiveCopy }
     public private(set) var lastOpened: Date?
     public private(set) var lastCoreError: String?
     public var refreshMode: RefreshMode
@@ -20,6 +23,7 @@ public final class QuotaStore {
 
     private let core: any QuotaCore
     private let keyStore: any KeyStoring
+    private let clipboard: KeyClipboard
     private let stateDirectory: URL?
     private let now: @Sendable () -> Date
     private var storedKeys: [String: StoredKey] = [:]
@@ -30,6 +34,7 @@ public final class QuotaStore {
     private var addAccountTask: Task<Void, Never>?
     private var userCancelledAdd = false
     private var removeAccountTasks: [String: Task<Void, Never>] = [:]
+    private var copiedResetTask: Task<Void, Never>?
     private var brokenCoreUntil: [Source: Date] = [:]
     private var watcher: DirectoryWatcher?
     private var debounceTask: Task<Void, Never>?
@@ -37,12 +42,14 @@ public final class QuotaStore {
     public init(
         core: any QuotaCore,
         keyStore: any KeyStoring = KeychainKeyStore(),
+        clipboard: KeyClipboard? = nil,
         stateDirectory: URL? = nil,
         refreshMode: RefreshMode = .automatic,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.core = core
         self.keyStore = keyStore
+        self.clipboard = clipboard ?? KeyClipboard()
         self.stateDirectory = stateDirectory
         self.refreshMode = refreshMode
         self.now = now
@@ -68,18 +75,11 @@ public final class QuotaStore {
     public func tick(now: Date) { triggerDueSources(.background, now: now) }
 
     public func refresh(_ source: Source) {
-        let current = now()
-        guard shouldConsiderRefresh(for: source) else { return }
-        guard RefreshPolicy.isDue(
-            .manual,
-            status: status(for: source),
-            currentReadAt: currentReadAt(for: source),
-            lastOpened: lastOpened,
-            mode: refreshMode,
-            now: current
-        ) else {
-            return
-        }
+        guard shouldConsiderRefresh(for: source),
+              RefreshPolicy.isDue(
+                  .manual, status: status(for: source), currentReadAt: currentReadAt(for: source),
+                  lastOpened: lastOpened, mode: refreshMode, now: now()
+              ) else { return }
         startRefresh(source)
     }
 
@@ -153,6 +153,31 @@ public final class QuotaStore {
             }
             await self.performRemoval(id: id)
         }
+    }
+
+    @discardableResult
+    public func copyKey(id: String) async -> Bool {
+        copyKeyError = nil
+        guard await ensureKeysLoaded(retryAfterFailure: true), let entry = storedKeys[id] else {
+            copyKeyError = Strings.couldNotReadKeychain
+            return false
+        }
+        clipboard.copy(entry.key)
+        copiedAccountID = id
+        copiedResetTask?.cancel()
+        copiedResetTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, self?.copiedAccountID == id else { return }
+            self?.copiedAccountID = nil
+        }
+        return true
+    }
+
+    public func clearClipboard() {
+        copiedResetTask?.cancel()
+        copiedResetTask = nil
+        copiedAccountID = nil
+        clipboard.clearIfUnchanged()
     }
 
     public func stopWatching() {
@@ -239,9 +264,9 @@ public final class QuotaStore {
         userCancelledAdd = false
     }
 
-    private func ensureKeysLoaded() async -> Bool {
+    private func ensureKeysLoaded(retryAfterFailure: Bool = false) async -> Bool {
         if keysLoaded { return true }
-        if keysLoadFailed { return false }
+        if keysLoadFailed && !retryAfterFailure { return false }
         if let existing = keyLoadTask { return await existing.value }
 
         let store = keyStore
@@ -254,6 +279,7 @@ public final class QuotaStore {
             case let .success(loaded):
                 self.storedKeys = loaded
                 self.keysLoaded = true
+                self.keysLoadFailed = false
                 return true
             case .failure:
                 // Never replace keys with an empty list; core would drop accounts.
@@ -333,22 +359,16 @@ public final class QuotaStore {
 
     private func keyPayloads(for source: Source) -> [KeyPayload] {
         let prefix = "\(source.rawValue):"
-        return storedKeys
-            .filter { $0.key.hasPrefix(prefix) }
-            .sorted { $0.key < $1.key }
-            .map { id, entry in
-                KeyPayload(id: id, label: SourceInfo.keyLabel(for: entry.key), key: entry.key, region: entry.region)
-            }
+        return storedKeys.filter { $0.key.hasPrefix(prefix) }.sorted { $0.key < $1.key }.map { id, entry in
+            KeyPayload(id: id, label: SourceInfo.keyLabel(for: entry.key), key: entry.key, region: entry.region)
+        }
     }
 
     private func hasStoredKey(_ key: String, for source: Source) -> Bool {
-        let prefix = "\(source.rawValue):"
-        return storedKeys.contains { $0.key.hasPrefix(prefix) && $0.value.key == key }
+        storedKeys.contains { $0.key.hasPrefix("\(source.rawValue):") && $0.value.key == key }
     }
 
-    private func status(for source: Source) -> SourceStatus? {
-        snapshot.sources.first { $0.source == source }
-    }
+    private func status(for source: Source) -> SourceStatus? { snapshot.sources.first { $0.source == source } }
 
     private func currentReadAt(for source: Source) -> Date? {
         snapshot.accounts.filter { $0.source == source && $0.isActive }.map(\.readAt).max()
@@ -358,9 +378,7 @@ public final class QuotaStore {
     private func watchIfPossible() {
         guard watcher == nil, let stateDirectory else { return }
         watcher = DirectoryWatcher(directory: stateDirectory) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.scheduleDebouncedLoad()
-            }
+            Task { @MainActor [weak self] in self?.scheduleDebouncedLoad() }
         }
     }
 
