@@ -13,6 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var usageStore = UsageStore(core: core)
     private var statusItem: StatusItemController?
     private var tickTask: Task<Void, Never>?
+    private var terminationSignal: (any DispatchSourceSignal)?
     private lazy var settingsWindow = makeWindow(
         SettingsView(preferences: preferences, store: store) { [weak self] in
             self?.applyAppearance()
@@ -31,8 +32,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             store: store,
             usageStore: usageStore,
             preferences: preferences
-        ) { [weak self] startAddAccount in
-            self?.showSettings(startAddAccount: startAddAccount)
+        ) { [weak self] in
+            self?.showSettings()
         }
         statusItem?.panel.appearance = preferences.appearance.nsAppearance
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -48,6 +49,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem?.updateIcon(now: now)
         }
         startTickLoop()
+        quitCleanlyOnSignal()
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
@@ -65,6 +67,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A plain SIGTERM, as sent by build.sh, would skip `applicationWillTerminate` and leave a sign-in running.
+    private func quitCleanlyOnSignal() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApplication.shared.terminate(nil) }
+        source.resume()
+        terminationSignal = source
+    }
+
     private func startTickLoop() {
         tickTask?.cancel()
         tickTask = Task { [weak self] in
@@ -78,14 +89,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showSettings(startAddAccount: Bool = false) {
+    private func showSettings() {
         settingsWindow.title = Strings.settings
         applyAppearance()
         NSApplication.shared.activate()
         settingsWindow.makeKeyAndOrderFront(nil)
-        if startAddAccount {
-            store.addAccount(.gemini)
-        }
     }
 
     /// Set per window: the menu bar icon has to keep following the menu bar.

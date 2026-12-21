@@ -44,6 +44,7 @@ codesign --verify --strict "$app"
 
 target="/Applications/QuotaBar.app"
 pkill -x QuotaBar || true
+for _ in $(seq 50); do pgrep -x QuotaBar >/dev/null || break; sleep 0.1; done
 rm -rf "$target"
 ditto "$app" "$target"
 echo "Installed $target"
