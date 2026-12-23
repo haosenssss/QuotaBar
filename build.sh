@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-version="0.2.1"
+version="0.2.2"
 mode="${1:-install}"
 case "$mode" in
   install | --package) ;;
