@@ -38,7 +38,7 @@ Nine services, any number of accounts, one macOS menu bar panel.
 
 ## At a glance
 
-- **Menu bar:** two bars for the 5-hour and weekly limits you used last, and a red dot when an account could not be updated.
+- **Menu bar:** two bars for the 5-hour and weekly limits you used last, and a red dot when an account could not be updated for 30 minutes.
 - **Colors:** every bar moves from green over yellow and orange to red as its limit runs out.
 - **Panel:** hover to look, click to keep it open, click a card's age to refresh it.
 - **Accounts:** several per service, side by side. Adding one never touches the sign-in you already use.

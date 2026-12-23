@@ -16,10 +16,10 @@ public final class QuotaStore {
     public var hasCopiedKey: Bool { clipboard.hasActiveCopy }
     public private(set) var lastOpened: Date?
     public private(set) var lastCoreError: String?
-    public var hasUpdateFailure: Bool {
-        lastCoreError != nil || snapshot.failingAccountCount > 0
-            || (keysLoadFailed && snapshot.accounts.contains { $0.source.isKeySource })
-    }
+    var failureSpans = FailureSpans()
+    private(set) var keysLoadFailed = false
+    /// Seconds the Mac has been awake: a night asleep must not count as hours of failure.
+    @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     public var refreshMode: RefreshMode
 
     /// A core that cannot run cannot record its failures either, so the pause is kept here.
@@ -33,7 +33,6 @@ public final class QuotaStore {
     private var storedKeys: [String: StoredKey] = [:]
     private var keyLoadTask: Task<Bool, Never>?
     private var keysLoaded = false
-    private var keysLoadFailed = false
     private var refreshTasks: [Source: Task<Void, Never>] = [:]
     private var addAccountTask: Task<Void, Never>?
     private var userCancelledAdd = false
@@ -354,9 +353,11 @@ public final class QuotaStore {
                 self.snapshot = updated
                 self.lastCoreError = nil
                 self.brokenCoreUntil[source] = nil
+                self.noteResult(of: source, hasFailed: updated.failingAccounts.contains { $0.source == source })
             } catch {
                 self.lastCoreError = String(describing: error)
                 self.brokenCoreUntil[source] = self.now().addingTimeInterval(Self.brokenCorePause)
+                self.noteResult(of: source, hasFailed: true)
             }
         }
     }
@@ -392,6 +393,8 @@ public final class QuotaStore {
             // Coalesce rapid state.json temp-file writes into one load.
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, let self else { return }
+            // From here on a further change must not stop the core while it writes.
+            self.debounceTask = nil
             await self.load()
         }
     }

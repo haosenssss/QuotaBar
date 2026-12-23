@@ -38,7 +38,7 @@ final class StatusItemController: NSObject {
 
     func updateIcon(now: Date = Date()) {
         item.button?.image = StatusIcon.image(for: store.snapshot, now: now)
-        let hasFailure = store.hasUpdateFailure
+        let hasFailure = store.showsFailureDot
         badge.isHidden = !hasFailure
         item.button?.setAccessibilityLabel(StatusIcon.accessibilitySummary(hasFailure: hasFailure))
     }

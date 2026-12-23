@@ -107,7 +107,7 @@ struct ModelsTests {
             )
         }
         func count(_ accounts: [Account], _ sources: [SourceStatus] = []) -> Int {
-            Snapshot(schema: 1, accounts: accounts, sources: sources).failingAccountCount
+            Snapshot(schema: 1, accounts: accounts, sources: sources).failingAccounts.count
         }
 
         #expect(count([account("a", .gemini, used: 100)], [status(.gemini, nil)]) == 0, "used up is not a failure")

@@ -138,8 +138,8 @@ struct PanelView: View {
         if activeTab == .usage {
             return (Strings.readFromThisMac, false)
         }
-        // Says what the red dot in the menu bar is about.
-        let failingCount = snapshot.failingAccountCount
+        // Says at once what the red dot in the menu bar shows only when it lasts.
+        let failingCount = snapshot.failingAccounts.count
         if failingCount > 0 {
             return (Strings.accountsNotUpdated(failingCount), true)
         }
