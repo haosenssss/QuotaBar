@@ -34,12 +34,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             store: store,
             usageStore: usageStore,
             preferences: preferences,
-            openSettings: { [weak self] in
-                self?.showSettings(expandAddAccount: false)
-            },
-            openAddAccount: { [weak self] in
-                self?.showSettings(expandAddAccount: true)
-            }
+            openSettings: { [weak self] in self?.showSettings() }
         )
         statusItem?.panel.appearance = preferences.appearance.nsAppearance
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -96,11 +91,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showSettings(expandAddAccount: Bool) {
-        if expandAddAccount, !store.isAddingAccount {
-            store.clearAddAccountMessage()
-            addFlow.openSourceList()
-        }
+    private func showSettings() {
         settingsWindow.title = Strings.settings
         applyAppearance()
         NSApplication.shared.activate()

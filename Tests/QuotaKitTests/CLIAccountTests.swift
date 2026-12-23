@@ -25,11 +25,8 @@ struct CLIAccountTests {
         #expect(await core.addAccountCalls.isEmpty)
         #expect(await core.refreshCalls.isEmpty)
         #expect(Strings.signInButton(.claude) == "Sign in with Claude")
-        #expect(Strings.signInHint(.claude) == "Opens Claude sign-in in your browser. Your current sign-in stays as it is.")
         #expect(Strings.signInButton(.codex) == "Sign in with ChatGPT")
-        #expect(Strings.signInHint(.codex) == "Opens ChatGPT sign-in in your browser. Your current sign-in stays as it is.")
         #expect(Strings.signInButton(.gemini) == "Sign in with Google")
-        #expect(Strings.signInHint(.gemini) == "Opens Google sign-in in your browser. Your current sign-in stays as it is.")
     }
 
     @Test func codexCardAppearsOnlyWithAnAccount() {
@@ -97,9 +94,6 @@ struct CLIAccountTests {
         }
 
         #expect(await core.addAccountCalls == [.claude, .codex, .gemini])
-        #expect(Strings.signedInWithCLI(.claude) == "Signed in with claude")
-        #expect(Strings.signedInWithCLI(.codex) == "Signed in with codex")
-        #expect(Strings.signedInWithCLI(.gemini) == "Signed in with agy")
     }
 
     @Test @MainActor func codexNotInstalledSaysWhatToDo() async {
@@ -109,7 +103,7 @@ struct CLIAccountTests {
 
         store.addAccount(.codex)
         await store.waitForAddAccount()
-        #expect(store.addAccountMessage == "Codex was not found, or it does not start. Install it again and retry.")
+        #expect(store.addAccountMessage == "Codex was not found or does not start")
 
         store.addAccount(.claude)
         await store.waitForAddAccount()

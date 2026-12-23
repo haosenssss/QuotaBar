@@ -53,9 +53,9 @@ impl CodexParser {
         }
 
         let last = info.get("last_token_usage")?.as_object()?;
-        let tokens = u64_field(last, "input_tokens")
-            .saturating_sub(u64_field(last, "cached_input_tokens"))
-            .saturating_add(u64_field(last, "output_tokens"));
+        // The input already contains the cached part.
+        let tokens =
+            u64_field(last, "input_tokens").saturating_add(u64_field(last, "output_tokens"));
         let ts = val.get("timestamp")?;
         let cum = total.map(codex_cumulative).unwrap_or(0);
         let id = format!("codex:{file_name}:{}:{cum}", value_as_id(ts));
@@ -84,6 +84,7 @@ pub fn parse_claude_line(line: &[u8]) -> Option<ParsedRow> {
 
     let tokens = u64_field(usage, "input_tokens")
         .saturating_add(u64_field(usage, "cache_creation_input_tokens"))
+        .saturating_add(u64_field(usage, "cache_read_input_tokens"))
         .saturating_add(u64_field(usage, "output_tokens"));
     let msg_id = msg.get("id").and_then(Value::as_str).unwrap_or("");
     let req_id = val.get("requestId").and_then(Value::as_str).unwrap_or("");
@@ -100,22 +101,17 @@ pub fn parse_agy_line(session_dir: &str, line: &[u8]) -> Option<ParsedRow> {
     }
     let val: Value = serde_json::from_slice(line).ok()?;
     let input = val.get("input_tokens")?.as_u64()?;
-    let output = val
-        .get("output_tokens")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
+    let optional = |key| val.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let tokens = input
+        .saturating_add(optional("cache_read_tokens"))
+        .saturating_add(optional("output_tokens"));
     let step = value_as_id(val.get("step_index")?);
     let ts = val.get("timestamp").or_else(|| val.get("created_at"))?;
     let model = val
         .get("model")
         .and_then(Value::as_str)
         .unwrap_or("unknown");
-    make_row(
-        format!("agy:{session_dir}:{step}"),
-        ts,
-        model,
-        input.saturating_add(output),
-    )
+    make_row(format!("agy:{session_dir}:{step}"), ts, model, tokens)
 }
 
 pub fn parse_gemini_jsonl_line(file_name: &str, line: &[u8]) -> Option<ParsedRow> {
@@ -146,15 +142,15 @@ pub fn parse_opencode_json(bytes: &[u8]) -> Option<ParsedRow> {
         return None;
     }
     let tokens_obj = val.get("tokens")?.as_object()?;
-    let cache_write = tokens_obj
+    let cache = tokens_obj
         .get("cache")
         .and_then(Value::as_object)
-        .map(|c| u64_field(c, "write"))
+        .map(|c| u64_field(c, "read").saturating_add(u64_field(c, "write")))
         .unwrap_or(0);
     let tokens = u64_field(tokens_obj, "input")
         .saturating_add(u64_field(tokens_obj, "output"))
         .saturating_add(u64_field(tokens_obj, "reasoning"))
-        .saturating_add(cache_write);
+        .saturating_add(cache);
     let msg_id = value_as_id(val.get("id")?);
     let ts = val
         .pointer("/time/created")
@@ -179,6 +175,7 @@ pub fn parse_pi_line(file_name: &str, line: &[u8]) -> Option<ParsedRow> {
     let usage = msg.get("usage")?.as_object()?;
     let tokens = u64_field(usage, "input")
         .saturating_add(u64_field(usage, "output"))
+        .saturating_add(u64_field(usage, "cacheRead"))
         .saturating_add(u64_field(usage, "cacheWrite"));
     let line_id = value_as_id(val.get("id")?);
     let ts = val.get("timestamp").or_else(|| msg.get("timestamp"))?;
@@ -212,8 +209,8 @@ fn parse_gemini_message(
     fallback_ts: Option<&Value>,
 ) -> Option<ParsedRow> {
     let tokens_obj = msg.get("tokens")?.as_object()?;
+    // The input already contains the cached part.
     let tokens = u64_field(tokens_obj, "input")
-        .saturating_sub(u64_field(tokens_obj, "cached"))
         .saturating_add(u64_field(tokens_obj, "output"))
         .saturating_add(u64_field(tokens_obj, "thoughts"));
     let msg_id = value_as_id(msg.get("id")?);

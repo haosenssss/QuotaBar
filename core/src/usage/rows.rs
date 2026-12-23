@@ -9,6 +9,8 @@ use crate::store::{lock_file, open_private_dir, write_private};
 
 const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
+/// Raise it when tokens are counted differently: every log that still exists is then read again.
+const COUNTING_RULE: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
@@ -23,6 +25,12 @@ pub struct FileState {
     pub mtime_secs: i64,
     pub mtime_nanos: u32,
     pub offset: u64,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct FileIndex {
+    rule: u32,
+    files: BTreeMap<String, FileState>,
 }
 
 pub struct UsageStore {
@@ -79,11 +87,19 @@ impl UsageStore {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
             Err(e) => return Err(e),
         };
-        Ok(serde_json::from_slice(&bytes).unwrap_or_default())
+        let index: FileIndex = serde_json::from_slice(&bytes).unwrap_or_default();
+        if index.rule != COUNTING_RULE {
+            return Ok(BTreeMap::new());
+        }
+        Ok(index.files)
     }
 
-    pub fn write_files(&self, files: &BTreeMap<String, FileState>) -> io::Result<()> {
-        let bytes = serde_json::to_vec(files).map_err(io::Error::other)?;
+    pub fn write_files(&self, files: BTreeMap<String, FileState>) -> io::Result<()> {
+        let index = FileIndex {
+            rule: COUNTING_RULE,
+            files,
+        };
+        let bytes = serde_json::to_vec(&index).map_err(io::Error::other)?;
         write_private(&self.dir.join("usage-files.json"), &bytes)
     }
 }

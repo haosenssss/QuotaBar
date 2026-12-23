@@ -80,6 +80,11 @@ struct UsageTests {
         #expect(Strings.abbreviateTokens(7_700_000) == "7.7M")
         #expect(Strings.abbreviateTokens(99_949_999) == "99.9M")
         #expect(Strings.abbreviateTokens(179_000_000) == "179M")
+        #expect(Strings.abbreviateTokens(999_499_999) == "999M")
+        #expect(Strings.abbreviateTokens(999_500_000) == "1.0B")
+        #expect(Strings.abbreviateTokens(5_553_500_000) == "5.6B")
+        #expect(Strings.headlineTotal(391_975_271) == ("392", "million tokens"))
+        #expect(Strings.headlineTotal(15_432_000_000) == ("15.4", "billion tokens"))
     }
 
     @Test func longestStreakCountsAcrossMonths() {

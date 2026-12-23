@@ -42,14 +42,14 @@ Nine services, any number of accounts, one macOS menu bar panel.
 - **Colors:** every bar moves from green over yellow and orange to red as its limit runs out.
 - **Panel:** hover to look, click to keep it open, click a card's age to refresh it.
 - **Accounts:** several per service, side by side. Adding one never touches the sign-in you already use.
-- **Usage:** six months of tokens per day and model, read from the local logs of Claude Code, Codex, `agy`, Gemini CLI, OpenCode and pi.
+- **Usage:** six months of tokens per day and model, cache reads included, read from the local logs of Claude Code, Codex, `agy`, Gemini CLI, OpenCode and pi.
 - **Refresh:** every 5 to 30 minutes, slower the less you look, or only when you open the panel.
 
 ## Install
 
 1. [Download](https://github.com/haosenssss/QuotaBar/releases/latest) the zip for your Mac: `arm64` for Apple silicon, `x86_64` for Intel. macOS 14 or later.
 2. Move `QuotaBar.app` to Applications and open it. It is not notarized by Apple, so macOS blocks it once: choose **Open Anyway** in System Settings > Privacy & Security.
-3. Click **Add account** in the panel. Claude Code, Codex and Gemini need their official CLI: `claude`, `codex` or `agy`.
+3. Open **Settings** in the panel and click **Add account**. Claude Code, Codex and Gemini need their official CLI: `claude`, `codex` or `agy`.
 
 After an update, macOS may ask for access to your saved keys. Choose **Always Allow**.
 

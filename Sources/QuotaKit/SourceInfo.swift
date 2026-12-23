@@ -60,8 +60,4 @@ public extension Source {
         case .claude, .codex, .gemini: nil
         }
     }
-
-    var keyHint: String? {
-        self == .miniMax ? Strings.miniMaxKeyHint : nil
-    }
 }

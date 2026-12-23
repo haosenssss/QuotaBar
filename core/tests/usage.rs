@@ -123,7 +123,7 @@ fn write_claude_codex_agy_fixtures(env: &TempEnv) {
     env.write(
         ".gemini/antigravity-cli/brain/conv-1/.system_generated/logs/transcript.jsonl",
         concat!(
-            r#"{"timestamp":"2026-12-20T12:00:00Z","step_index":3,"model":"gemini-4-neon-medium","input_tokens":300,"cached_tokens":8000,"output_tokens":120}"#,
+            r#"{"timestamp":"2026-12-20T12:00:00Z","step_index":3,"model":"gemini-4-neon-medium","input_tokens":300,"cache_read_tokens":8000,"output_tokens":120}"#,
             "\n"
         ),
     );
@@ -170,13 +170,13 @@ fn all_six_sources_are_counted() {
     assert_eq!(report.days[0].day, "2026-12-20");
 
     let models = &report.days[0].models;
-    assert_eq!(models.get("Opus 5.5"), Some(&350));
-    assert_eq!(models.get("GPT-5.3 Codex"), Some(&750));
-    assert_eq!(models.get("Gemini 4 Neon"), Some(&420));
-    assert_eq!(models.get("Gemini 3.1 Pro"), Some(&520));
-    assert_eq!(models.get("Other"), Some(&200));
-    assert_eq!(models.get("kimi-for-coding"), Some(&200));
-    assert_eq!(models.get("Opus 4.5"), Some(&230));
+    assert_eq!(models.get("Opus 5.5"), Some(&10_349));
+    assert_eq!(models.get("GPT-5.3 Codex"), Some(&1_150));
+    assert_eq!(models.get("Gemini 4 Neon"), Some(&8_420));
+    assert_eq!(models.get("Gemini 3.1 Pro"), Some(&620));
+    assert_eq!(models.get("Other"), Some(&250));
+    assert_eq!(models.get("kimi-for-coding"), Some(&1_100));
+    assert_eq!(models.get("Opus 4.5"), Some(&5_230));
     assert_eq!(models.len(), 7);
 }
 
@@ -340,6 +340,30 @@ fn unchanged_logs_write_nothing() {
 }
 
 #[test]
+fn counts_from_before_cache_reads_are_read_again() {
+    let env = TempEnv::new("old-counts");
+    write_claude_codex_agy_fixtures(&env);
+    env.run_usage("UTC");
+
+    // What 0.2.1 left behind: a plain list of files, smaller counts, and a reply whose log is gone.
+    let rows_path = env.state.join("usage-rows.tsv");
+    let files_path = env.state.join("usage-files.json");
+    let index: serde_json::Value = serde_json::from_slice(&fs::read(&files_path).unwrap()).unwrap();
+    assert!(index["files"].is_object());
+    fs::write(&files_path, index["files"].to_string()).unwrap();
+    let rows = fs::read_to_string(&rows_path).unwrap();
+    assert!(rows.contains("\t10349\n"));
+    let old_rows = rows.replace("\t10349\n", "\t350\n")
+        + "00000000000000aa\t2026-12-19\tclaude-opus-5-5\t70\n";
+    fs::write(&rows_path, old_rows).unwrap();
+
+    let report = env.run_usage("UTC");
+    assert_eq!(report.days[0].day, "2026-12-19");
+    assert_eq!(report.days[0].models.get("Opus 5.5"), Some(&70));
+    assert_eq!(report.days[1].models.get("Opus 5.5"), Some(&10_349));
+}
+
+#[test]
 fn rows_file_has_no_message_text() {
     let env = TempEnv::new("no-text");
     let secret = "SUPER_SECRET_CONVERSATION_BODY_12345";
@@ -381,5 +405,5 @@ fn parallel_usage_runs_share_lock_cleanly() {
     let r1: UsageReport = serde_json::from_slice(&o1.stdout).expect("parse r1");
     let r2: UsageReport = serde_json::from_slice(&o2.stdout).expect("parse r2");
     assert_eq!(r1.days, r2.days);
-    assert_eq!(r1.days[0].models.get("Opus 5.5"), Some(&350));
+    assert_eq!(r1.days[0].models.get("Opus 5.5"), Some(&10_349));
 }

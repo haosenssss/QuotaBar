@@ -11,7 +11,6 @@ enum Strings {
     static let cut = "Cut"
     static let copy = "Copy"
     static let copied = "Copied"
-    static let copiedNotice = "Copied. The clipboard is cleared in 60 seconds."
     static let paste = "Paste"
     static let selectAll = "Select All"
     static let folded = "Collapsed"
@@ -21,7 +20,6 @@ enum Strings {
     static let couldNotRefresh = "couldn't refresh"
     static let signedOutShort = "signed out"
     static let keyNotAcceptedShort = "key not accepted"
-    static let addAccountPanelButton = "+ Add account"
     static let addAccountAccessibility = "Add account"
 
     static let accounts = "Accounts"
@@ -29,12 +27,11 @@ enum Strings {
     static let add = "Add"
     static let signIn = "Sign in"
     static let getAKey = "Get a key"
-    static let miniMaxKeyHint = "Use your Token Plan subscription key."
     static let remove = "Remove"
     static let cancel = "Cancel"
     static let back = "Back"
     static let cancelSignInAccessibility = "Cancel sign-in"
-    static let finishSigningIn = "Finish signing in in your browser"
+    static let finishSigningIn = "Waiting for the browser…"
     static let accountAlreadyHere = "That account is already here."
     static let keyAlreadyHere = "That key is already here."
     static let keyNotAccepted = "That key was not accepted."
@@ -44,17 +41,7 @@ enum Strings {
     static let couldNotReadKeychain = "Could not read the keychain."
     static let signInNotCompleted = "Sign-in was not completed."
     static let couldNotSignIn = "Could not sign in."
-    static let removeAccountMessage = "Its sign-in in QuotaBar is deleted. Your other sign-ins and account are not changed."
     static let removeKeyMessage = "The key is deleted from this Mac's keychain."
-
-    static func signedInWithCLI(_ source: Source) -> String {
-        switch source {
-        case .claude: "Signed in with claude"
-        case .codex: "Signed in with codex"
-        case .gemini: "Signed in with agy"
-        default: ""
-        }
-    }
 
     static func signInButton(_ source: Source) -> String {
         switch source {
@@ -65,21 +52,12 @@ enum Strings {
         }
     }
 
-    static func signInHint(_ source: Source) -> String {
-        switch source {
-        case .claude: "Opens Claude sign-in in your browser. Your current sign-in stays as it is."
-        case .codex: "Opens ChatGPT sign-in in your browser. Your current sign-in stays as it is."
-        case .gemini: "Opens Google sign-in in your browser. Your current sign-in stays as it is."
-        default: ""
-        }
-    }
-
     static func pasteYourKey(_ source: Source) -> String {
-        "Paste your \(sourceName(source)) key"
+        "Paste your \(sourceName(source)) \(source == .miniMax ? "Token Plan key" : "key")"
     }
 
     static func couldNotReach(_ source: Source) -> String {
-        "Could not reach \(sourceName(source)). Check your connection."
+        "Could not reach \(sourceName(source))."
     }
 
     static func removeAccountTitle(_ address: String) -> String {
@@ -102,11 +80,11 @@ enum Strings {
         "Copy \(address)"
     }
 
-    static let readFromThisMac = "Read from this Mac"
-    static let readingLogs = "Reading logs on this Mac…"
-    static let couldNotReadLogs = "Could not read the logs on this Mac"
-    static let noUsageRecorded = "No usage recorded on this Mac yet"
-    static let usageSubtitle = "Past 6 months, repeated cache reads not counted"
+    static let readingLogs = "Reading logs…"
+    static let couldNotReadLogs = "Could not read the logs"
+    static let noUsageRecorded = "No usage yet"
+    static let usageSubtitle = "Past 6 months"
+    static let billionTokens = "billion tokens"
     static let millionTokens = "million tokens"
     static let tokensUnit = "tokens"
     static let todayLabel = "Today"
@@ -166,7 +144,7 @@ enum Strings {
     static func notInstalled(_ source: Source) -> String {
         switch source {
         case .claude: "Claude Code is not installed"
-        case .codex: "Codex was not found, or it does not start. Install it again and retry."
+        case .codex: "Codex was not found or does not start"
         case .gemini: "agy is not installed"
         default: "\(sourceName(source)) is not available"
         }
@@ -239,8 +217,14 @@ enum Strings {
         count == 1 ? "1 \(unit)" : "\(count) \(unit)s"
     }
 
+    /// From here on, millions would be rounded to 1000.
+    private static let billionFrom = 999_500_000
+
     static func abbreviateTokens(_ count: Int) -> String {
         let locale = Locale(identifier: "en_US_POSIX")
+        if count >= billionFrom {
+            return String(format: "%.1fB", locale: locale, Double(count) / 1_000_000_000)
+        }
         if count >= 100_000_000 {
             return String(format: "%.0fM", locale: locale, Double(count) / 1_000_000)
         }
@@ -259,6 +243,9 @@ enum Strings {
     }
 
     static func headlineTotal(_ total: Int) -> (value: String, unit: String) {
+        if total >= billionFrom {
+            return (String(abbreviateTokens(total).dropLast()), billionTokens)
+        }
         if total >= 1_000_000 {
             return ("\(Int((Double(total) / 1_000_000).rounded()))", millionTokens)
         }

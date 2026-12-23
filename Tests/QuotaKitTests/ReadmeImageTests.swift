@@ -4,7 +4,7 @@ import Testing
 @testable import QuotaKit
 
 /// Draws the pictures of the README from the app's own views and made-up data:
-/// QUOTABAR_README_DIR="$PWD/docs" swift test --filter ReadmeImages
+/// QUOTABAR_README_DIR="$PWD/docs" swift test --filter ReadmeImageTests
 @Suite("ReadmeImages", .enabled(if: ProcessInfo.processInfo.environment["QUOTABAR_README_DIR"] != nil))
 @MainActor
 struct ReadmeImageTests {

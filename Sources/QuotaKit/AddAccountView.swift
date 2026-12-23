@@ -131,10 +131,6 @@ struct AddAccountView: View {
     private func signInDetailView(for source: Source) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             detailHeader(for: source, trailing: { EmptyView() })
-            Text(Strings.signInHint(source))
-                .font(.poppins(11))
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
             signInControls(for: source)
             errorMessageView
         }
@@ -192,12 +188,6 @@ struct AddAccountView: View {
                     }
                     .buttonStyle(.plain)
                 }
-            }
-            if let hint = source.keyHint {
-                Text(hint)
-                    .font(.poppins(11))
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             SecureField(Strings.pasteYourKey(source), text: $keyInput)
                 .textFieldStyle(.plain)

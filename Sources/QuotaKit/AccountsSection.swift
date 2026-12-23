@@ -28,12 +28,10 @@ struct AccountsSection: View {
             }
 
             if let removeError = store.removeAccountMessage {
-                statusLine(removeError, isError: true)
+                errorLine(removeError)
             }
             if let copyError = store.copyKeyError {
-                statusLine(copyError, isError: true)
-            } else if store.hasCopiedKey {
-                statusLine(Strings.copiedNotice, isError: false)
+                errorLine(copyError)
             }
 
             AddAccountView(store: store, flow: addFlow, initialKeyInput: initialKeyInput)
@@ -62,20 +60,16 @@ struct AccountsSection: View {
                 pendingRemoval = nil
             }
         } message: {
-            Text(pendingRemovalMessage)
+            // A deleted key cannot be brought back from here.
+            if pendingRemoval?.source.isKeySource == true {
+                Text(Strings.removeKeyMessage)
+            }
         }
     }
 
     private var pendingRemovalTitle: String {
         let address = pendingRemoval.map(displayName) ?? Strings.currentAccount
         return Strings.removeAccountTitle(address)
-    }
-
-    private var pendingRemovalMessage: String {
-        if pendingRemoval?.source.isKeySource == true {
-            return Strings.removeKeyMessage
-        }
-        return Strings.removeAccountMessage
     }
 
     private func displayName(_ account: Account) -> String {
@@ -154,12 +148,7 @@ struct AccountsSection: View {
                     pendingRemoval = account
                 }
             }
-        } else if account.isCurrent {
-            Text(Strings.signedInWithCLI(account.source))
-                .font(.poppins(11.5))
-                .foregroundStyle(Theme.muted)
-                .fixedSize()
-        } else {
+        } else if !account.isCurrent {
             HStack(spacing: 6) {
                 signInButton(account, address: address, isRemoving: isRemoving)
                 SettingsActionButton(
@@ -183,10 +172,10 @@ struct AccountsSection: View {
         }
     }
 
-    private func statusLine(_ text: String, isError: Bool) -> some View {
+    private func errorLine(_ text: String) -> some View {
         Text(text)
             .font(.poppins(11))
-            .foregroundStyle(isError ? Theme.lowText : Theme.muted)
+            .foregroundStyle(Theme.lowText)
             .padding(.top, 6)
             .fixedSize(horizontal: false, vertical: true)
     }

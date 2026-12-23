@@ -169,7 +169,7 @@ struct KeyAccountTests {
         await core.setAddKeyResult(.failure(AccountAddError.unreachable))
         let unreachable = await store.addKeyAccount(.kimi, rawKey: "sk-kimi-badkey01")
         #expect(unreachable == false)
-        #expect(store.addAccountMessage == "Could not reach Kimi Code. Check your connection.")
+        #expect(store.addAccountMessage == "Could not reach Kimi Code.")
         #expect(keyStore.allEntries().isEmpty)
 
         await core.setAddKeyResult(.failure(AccountAddError.noPlan))

@@ -67,7 +67,7 @@ pub fn run(home: &Path, state_dir: &Path) -> io::Result<UsageReport> {
         store.write_rows(&row_map)?;
     }
     if files_dirty {
-        store.write_files(&file_map)?;
+        store.write_files(file_map)?;
     }
 
     let now = clock::now_unix();

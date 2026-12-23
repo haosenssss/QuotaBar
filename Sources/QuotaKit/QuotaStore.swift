@@ -13,7 +13,6 @@ public final class QuotaStore {
     public private(set) var removingAccountIDs: Set<String> = []
     public private(set) var copiedAccountID: String?
     public private(set) var copyKeyError: String?
-    public var hasCopiedKey: Bool { clipboard.hasActiveCopy }
     public private(set) var lastOpened: Date?
     public private(set) var lastCoreError: String?
     var failureSpans = FailureSpans()

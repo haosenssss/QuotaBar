@@ -16,14 +16,12 @@ struct PanelView: View {
     private let onRefresh: (Source) -> Void
     private let onSelectTab: (PanelTab) -> Void
     private let onToggleOtherModels: (Bool) -> Void
-    private let onAddAccount: () -> Void
     private let onOpenSettings: () -> Void
     private let onHeightChange: (CGFloat) -> Void
 
     @State private var activeTab: PanelTab
     @State private var showsOtherModels: Bool
     @State private var listHeight: CGFloat = 0
-    @State private var isHoveringAdd = false
     @State private var isHoveringSettings = false
 
     init(
@@ -34,7 +32,6 @@ struct PanelView: View {
         maxHeight: CGFloat,
         onSelectTab: @escaping (PanelTab) -> Void = { _ in },
         onToggleOtherModels: @escaping (Bool) -> Void = { _ in },
-        onAddAccount: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
@@ -50,7 +47,6 @@ struct PanelView: View {
         self.onRefresh = { store.refresh($0) }
         self.onSelectTab = onSelectTab
         self.onToggleOtherModels = onToggleOtherModels
-        self.onAddAccount = onAddAccount
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
         _activeTab = State(initialValue: selectedTab)
@@ -68,7 +64,6 @@ struct PanelView: View {
         usageFailed: Bool = false,
         usageCalendar: Calendar = UsageSummary.localCalendar,
         onRefresh: @escaping (Source) -> Void,
-        onAddAccount: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void,
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
@@ -84,7 +79,6 @@ struct PanelView: View {
         self.onRefresh = onRefresh
         self.onSelectTab = { _ in }
         self.onToggleOtherModels = { _ in }
-        self.onAddAccount = onAddAccount
         self.onOpenSettings = onOpenSettings
         self.onHeightChange = onHeightChange
         _activeTab = State(initialValue: selectedTab)
@@ -136,7 +130,7 @@ struct PanelView: View {
 
     private func note(for snapshot: Snapshot, now: Date) -> (text: String?, isCritical: Bool) {
         if activeTab == .usage {
-            return (Strings.readFromThisMac, false)
+            return (nil, false)
         }
         // Says at once what the red dot in the menu bar shows only when it lasts.
         let failingCount = snapshot.failingAccounts.count
@@ -210,18 +204,6 @@ struct PanelView: View {
 
     private var footer: some View {
         HStack {
-            Button(action: onAddAccount) {
-                Text(Strings.addAccountPanelButton)
-                    .font(.poppins(12, .medium))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(isHoveringAdd ? Theme.track : .clear, in: .rect(cornerRadius: 6))
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Strings.addAccountAccessibility)
-            .onHover { isHoveringAdd = $0 }
             Spacer()
             Button(action: onOpenSettings) {
                 Text(Strings.settings)
